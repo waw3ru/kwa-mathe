@@ -2,180 +2,217 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { StoreService } from '../../services';
+import { DataService, NotifyService } from '../../services';
 
 @Component({
   selector: 'mathe-feedback',
   standalone: true,
   imports: [FormsModule, DatePipe],
   template: `
-    <div class="page">
-      <div class="page-header">
+    <div class="space-y-4">
+      <div>
+        <p
+          class="text-xs font-semibold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]"
+        >
+          Service
+        </p>
+        <h1
+          class="mt-1 text-2xl font-bold"
+          style="font-family:var(--font-display)"
+        >
+          Feedback
+        </h1>
+        <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+          Rate food (chef) and service (waiter).
+        </p>
+      </div>
+
+      <div class="ui-card p-4 space-y-4">
+        <div class="text-sm font-semibold">Record feedback</div>
         <div>
-          <h1>Feedback</h1>
-          <p>Collect customer ratings for food (chef) and service (waiter).</p>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-title">Record feedback</div>
-          <div class="stack">
-            <div class="field">
-              <label for="fb-order">Order</label>
-              <select id="fb-order" [(ngModel)]="orderId" (ngModelChange)="onOrderChange()">
-                <option value="">Select completed/served order</option>
-                @for (o of eligibleOrders(); track o.id) {
-                  <option [value]="o.id">Table {{ o.tableNumber }} · #{{ o.id.slice(-6) }} · {{ o.customerName || 'Walk-in' }}</option>
-                }
-              </select>
-            </div>
-            <div class="grid-2">
-              <div class="field">
-                <label for="fb-food">Food rating (chef)</label>
-                <select id="fb-food" [(ngModel)]="foodRating">
-                  @for (n of ratings; track n) { <option [ngValue]="n">{{ n }} / 5</option> }
-                </select>
-              </div>
-              <div class="field">
-                <label for="fb-service">Service rating (waiter)</label>
-                <select id="fb-service" [(ngModel)]="serviceRating">
-                  @for (n of ratings; track n) { <option [ngValue]="n">{{ n }} / 5</option> }
-                </select>
-              </div>
-            </div>
-            @if (selectedOrder(); as o) {
-              <div class="notice">Chef: <strong>{{ o.chefName || 'N/A' }}</strong> · Waiter: <strong>{{ o.waiterName || 'N/A' }}</strong></div>
+          <label class="ui-label" for="fb-order">Order</label>
+          <select
+            id="fb-order"
+            class="ui-input"
+            [(ngModel)]="orderId"
+            (ngModelChange)="onOrderChange()"
+          >
+            <option value="">Select served/completed order</option>
+            @for (o of eligibleOrders(); track o.id) {
+              <option [value]="o.id">
+                Table {{ o.tableNumber }} · #{{ o.id.slice(-6) }} ·
+                {{ o.customerName || 'Walk-in' }}
+              </option>
             }
-            <div class="field">
-              <label for="fb-comment">Comment (optional)</label>
-              <textarea id="fb-comment" [(ngModel)]="comment" placeholder="What did the customer say?"></textarea>
-            </div>
-            @if (error()) { <div class="notice" style="background:#fdeceb;border-color:#f2d3ce;color:#8a2f24;">{{ error() }}</div> }
-            @if (saved()) { <div class="notice" style="background:#e6f3e8;border-color:#cfe3d2;color:#2f6a3a;">Feedback saved.</div> }
-            <button class="btn" type="button" (click)="submit()">Save feedback</button>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="ui-label" for="fb-food">Food (chef)</label>
+            <select id="fb-food" class="ui-input" [(ngModel)]="foodRating">
+              @for (n of ratings; track n) {
+                <option [ngValue]="n">{{ n }} / 5</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label class="ui-label" for="fb-service">Service (waiter)</label>
+            <select
+              id="fb-service"
+              class="ui-input"
+              [(ngModel)]="serviceRating"
+            >
+              @for (n of ratings; track n) {
+                <option [ngValue]="n">{{ n }} / 5</option>
+              }
+            </select>
           </div>
         </div>
+        @if (selectedOrder(); as o) {
+          <div class="rounded-xl bg-[hsl(var(--muted))] px-3 py-2 text-sm">
+            Chef: <strong>{{ o.chefName || 'N/A' }}</strong> · Waiter:
+            <strong>{{ o.waiterName || 'N/A' }}</strong>
+          </div>
+        }
+        <div>
+          <label class="ui-label" for="fb-comment">Comment (optional)</label>
+          <textarea
+            id="fb-comment"
+            class="ui-input min-h-[80px]"
+            [(ngModel)]="comment"
+            placeholder="What did the customer say?"
+          ></textarea>
+        </div>
+        @if (error()) {
+          <div
+            class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          >
+            {{ error() }}
+          </div>
+        }
+        <button
+          class="ui-btn w-full"
+          type="button"
+          (click)="submit()"
+          [disabled]="saving()"
+        >
+          {{ saving() ? 'Saving…' : 'Save feedback' }}
+        </button>
+      </div>
 
-        <div class="card">
-          <div class="card-title">Performance summary</div>
-          <div class="grid-2">
-            <div class="stat">
-              <div class="stat-label">Avg food rating</div>
-              <div class="stat-value">{{ avgFood() }} / 5</div>
-              <div class="stat-sub">Chef performance</div>
-            </div>
-            <div class="stat">
-              <div class="stat-label">Avg service rating</div>
-              <div class="stat-value">{{ avgService() }} / 5</div>
-              <div class="stat-sub">Waiter performance</div>
-            </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div class="ui-card p-4">
+          <div
+            class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
+          >
+            Avg food
           </div>
-          <div class="divider" style="margin:14px 0;"></div>
-          <div class="stack">
-            <div>
-              <div class="muted" style="margin-bottom:8px; font-weight:700;">By chef</div>
-              @for (row of byChef(); track row.name) {
-                <div class="list-item"><span>{{ row.name }}</span><span class="mono">{{ row.avg }} / 5 ({{ row.count }})</span></div>
-              }
-              @if (byChef().length === 0) { <div class="muted">No data yet.</div> }
-            </div>
-            <div>
-              <div class="muted" style="margin-bottom:8px; font-weight:700;">By waiter</div>
-              @for (row of byWaiter(); track row.name) {
-                <div class="list-item"><span>{{ row.name }}</span><span class="mono">{{ row.avg }} / 5 ({{ row.count }})</span></div>
-              }
-              @if (byWaiter().length === 0) { <div class="muted">No data yet.</div> }
-            </div>
+          <div class="mt-2 text-2xl font-bold">{{ avgFood() }} / 5</div>
+        </div>
+        <div class="ui-card p-4">
+          <div
+            class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
+          >
+            Avg service
           </div>
+          <div class="mt-2 text-2xl font-bold">{{ avgService() }} / 5</div>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-title">Recent feedback</div>
-        @if (store.feedback().length === 0) {
-          <div class="empty">No feedback recorded yet.</div>
+      <div class="ui-card p-4">
+        <div class="mb-3 text-sm font-semibold">Recent feedback</div>
+        @if (data.feedback().length === 0) {
+          <p class="text-sm text-[hsl(var(--muted-foreground))]">
+            No feedback recorded yet.
+          </p>
         } @else {
-          <table>
-            <thead>
-              <tr><th>Time</th><th>Order</th><th>Chef</th><th>Food</th><th>Waiter</th><th>Service</th><th>Comment</th></tr>
-            </thead>
-            <tbody>
-              @for (f of store.feedback(); track f.id) {
-                <tr>
-                  <td>{{ f.createdAt | date:'short' }}</td>
-                  <td class="mono">#{{ f.orderId.slice(-6) }}</td>
-                  <td>{{ f.chefName || '-' }}</td>
-                  <td class="mono">{{ f.foodRating }}/5</td>
-                  <td>{{ f.waiterName || '-' }}</td>
-                  <td class="mono">{{ f.serviceRating }}/5</td>
-                  <td>{{ f.comment || '-' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+          <div class="space-y-3">
+            @for (f of data.feedback(); track f.id) {
+              <div class="border-b pb-3 last:border-0 last:pb-0">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-sm font-medium">
+                    Order #{{ f.orderId.slice(-6) }}
+                  </div>
+                  <div class="text-xs text-[hsl(var(--muted-foreground))]">
+                    {{ f.createdAt | date: 'short' }}
+                  </div>
+                </div>
+                <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+                  Food {{ f.foodRating }}/5 ({{ f.chefName || '-' }}) · Service
+                  {{ f.serviceRating }}/5 ({{ f.waiterName || '-' }})
+                </div>
+                @if (f.comment) {
+                  <div class="mt-1 text-sm">{{ f.comment }}</div>
+                }
+              </div>
+            }
+          </div>
         }
       </div>
     </div>
   `,
 })
 export class FeedbackComponent {
-  readonly store = inject(StoreService);
+  readonly data = inject(DataService);
+  private readonly notify = inject(NotifyService);
   readonly ratings = [5, 4, 3, 2, 1];
 
   orderId = '';
   foodRating = 5;
   serviceRating = 5;
   comment = '';
-  error = signal('');
-  saved = signal(false);
+  readonly error = signal('');
+  readonly saving = signal(false);
 
   readonly eligibleOrders = computed(() =>
-    this.store.orders().filter((o) => ['served', 'completed'].includes(o.status))
+    this.data.orders().filter((o) => ['served', 'completed'].includes(o.status))
   );
-
   selectedOrder() {
-    return this.store.orders().find((o) => o.id === this.orderId);
+    return this.data.orders().find((o) => o.id === this.orderId);
+  }
+  onOrderChange() {
+    this.error.set('');
   }
 
-  onOrderChange() { this.error.set(''); this.saved.set(false); }
-
-  submit() {
+  async submit() {
     this.error.set('');
-    this.saved.set(false);
     const order = this.selectedOrder();
-    if (!order) { this.error.set('Select an order.'); return; }
-    this.store.addFeedback({
-      orderId: order.id,
-      foodRating: Number(this.foodRating),
-      serviceRating: Number(this.serviceRating),
-      chefName: order.chefName,
-      waiterName: order.waiterName,
-      comment: this.comment.trim(),
-    });
-    this.comment = '';
-    this.saved.set(true);
+    if (!order) {
+      this.error.set('Select an order.');
+      return;
+    }
+    this.saving.set(true);
+    try {
+      await this.data.addFeedback({
+        orderId: order.id,
+        foodRating: Number(this.foodRating),
+        serviceRating: Number(this.serviceRating),
+        chefName: order.chefName,
+        waiterName: order.waiterName,
+        comment: this.comment.trim(),
+      });
+      this.notify.success('Feedback saved.');
+      this.comment = '';
+      this.orderId = '';
+    } catch (e: unknown) {
+      this.error.set(
+        e instanceof Error ? e.message : 'Could not save feedback.'
+      );
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   avgFood(): string {
-    const f = this.store.feedback();
-    return (f.length ? f.reduce((s, x) => s + x.foodRating, 0) / f.length : 0).toFixed(1);
+    const f = this.data.feedback();
+    return (
+      f.length ? f.reduce((s, x) => s + x.foodRating, 0) / f.length : 0
+    ).toFixed(1);
   }
   avgService(): string {
-    const f = this.store.feedback();
-    return (f.length ? f.reduce((s, x) => s + x.serviceRating, 0) / f.length : 0).toFixed(1);
-  }
-  byChef() { return this.groupAvg(this.store.feedback().map((f) => ({ name: f.chefName || 'Unknown', value: f.foodRating }))); }
-  byWaiter() { return this.groupAvg(this.store.feedback().map((f) => ({ name: f.waiterName || 'Unknown', value: f.serviceRating }))); }
-
-  private groupAvg(rows: { name: string; value: number }[]) {
-    const map = new Map<string, { name: string; sum: number; count: number }>();
-    for (const r of rows) {
-      const cur = map.get(r.name) ?? { name: r.name, sum: 0, count: 0 };
-      cur.sum += r.value;
-      cur.count += 1;
-      map.set(r.name, cur);
-    }
-    return Array.from(map.values()).map((x) => ({ name: x.name, avg: (x.sum / x.count).toFixed(1), count: x.count }));
+    const f = this.data.feedback();
+    return (
+      f.length ? f.reduce((s, x) => s + x.serviceRating, 0) / f.length : 0
+    ).toFixed(1);
   }
 }

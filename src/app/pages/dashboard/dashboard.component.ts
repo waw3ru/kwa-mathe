@@ -2,151 +2,232 @@ import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 
 import type { OrderStatus } from '../../../common';
-import { StoreService } from '../../services';
+import { DataService, ThemeService } from '../../services';
 
 @Component({
   selector: 'mathe-dashboard',
   standalone: true,
   imports: [CurrencyPipe, DecimalPipe],
   template: `
-    <div class="page">
-      <div class="page-header">
-        <div>
-          <h1>Dashboard</h1>
-          <p>Service delivery and finance overview for Kwa Mathe.</p>
-        </div>
-        <button class="btn secondary" type="button" (click)="store.resetDemo()">Reset demo data</button>
+    <div class="space-y-4">
+      <div>
+        <p
+          class="text-xs font-semibold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]"
+        >
+          Owner
+        </p>
+        <h1
+          class="mt-1 text-2xl font-bold"
+          style="font-family:var(--font-display)"
+        >
+          Dashboard
+        </h1>
+        <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+          Service and finance performance at a glance.
+        </p>
       </div>
 
-      <div class="grid-4">
-        <div class="stat">
-          <div class="stat-label">Total orders</div>
-          <div class="stat-value">{{ totalOrders() }}</div>
-          <div class="stat-sub">{{ pendingOrders() }} active right now</div>
-        </div>
-        <div class="stat">
-          <div class="stat-label">Revenue (paid)</div>
-          <div class="stat-value">{{ paidRevenue() | currency:'KES ':'symbol':'1.0-0' }}</div>
-          <div class="stat-sub">{{ unpaidRevenue() | currency:'KES ':'symbol':'1.0-0' }} outstanding</div>
-        </div>
-        <div class="stat">
-          <div class="stat-label">Food rating</div>
-          <div class="stat-value">{{ avgFood() | number:'1.1-1' }} / 5</div>
-          <div class="stat-sub">From {{ feedbackCount() }} feedback entries</div>
-        </div>
-        <div class="stat">
-          <div class="stat-label">Service rating</div>
-          <div class="stat-value">{{ avgService() | number:'1.1-1' }} / 5</div>
-          <div class="stat-sub">Waiter performance average</div>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-title">Order status</div>
-          <div class="list">
-            @for (s of statuses; track s) {
-              <div class="list-item">
-                <span class="badge" [class]="s">{{ s }}</span>
-                <span class="mono">{{ statusCount(s) }}</span>
-              </div>
-            }
+      <div class="grid grid-cols-2 gap-3">
+        <div class="ui-card p-4">
+          <div
+            class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
+          >
+            Orders
+          </div>
+          <div class="mt-2 text-2xl font-bold">{{ totalOrders() }}</div>
+          <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+            {{ activeOrders() }} active
           </div>
         </div>
-        <div class="card">
-          <div class="card-title">Top items</div>
-          @if (topItems().length === 0) {
-            <div class="empty">No orders yet.</div>
-          } @else {
-            <div class="list">
-              @for (item of topItems(); track item.name) {
-                <div class="list-item">
-                  <div>
-                    <div>{{ item.name }}</div>
-                    <div class="muted">{{ item.quantity }} sold</div>
-                  </div>
-                  <div class="mono">{{ item.revenue | currency:'KES ':'symbol':'1.0-0' }}</div>
-                </div>
-              }
+        <div class="ui-card p-4">
+          <div
+            class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
+          >
+            Paid revenue
+          </div>
+          <div class="mt-2 text-2xl font-bold">
+            {{ paidRevenue() | currency: 'KES ' : 'symbol' : '1.0-0' }}
+          </div>
+          <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+            {{
+              unpaidRevenue() | currency: 'KES ' : 'symbol' : '1.0-0'
+            }}
+            outstanding
+          </div>
+        </div>
+        <div class="ui-card p-4">
+          <div
+            class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
+          >
+            Food rating
+          </div>
+          <div class="mt-2 text-2xl font-bold">
+            {{ avgFood() | number: '1.1-1' }} / 5
+          </div>
+          <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+            {{ feedbackCount() }} reviews
+          </div>
+        </div>
+        <div class="ui-card p-4">
+          <div
+            class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
+          >
+            Service rating
+          </div>
+          <div class="mt-2 text-2xl font-bold">
+            {{ avgService() | number: '1.1-1' }} / 5
+          </div>
+          <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+            Waiter average
+          </div>
+        </div>
+      </div>
+
+      <div class="ui-card p-4">
+        <div class="mb-3 text-sm font-semibold">Order status</div>
+        <div class="space-y-2">
+          @for (s of statuses; track s) {
+            <div class="flex items-center justify-between gap-3">
+              <span class="ui-badge" [class]="s">{{ s }}</span>
+              <span class="text-sm font-semibold">{{ statusCount(s) }}</span>
             </div>
           }
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-title">Recent orders</div>
-        @if (recentOrders().length === 0) {
-          <div class="empty">No orders yet. Create one from the Orders page.</div>
+      <div class="ui-card p-4">
+        <div class="mb-3 text-sm font-semibold">Top items</div>
+        @if (topItems().length === 0) {
+          <p class="text-sm text-[hsl(var(--muted-foreground))]">
+            No orders yet.
+          </p>
         } @else {
-          <table>
-            <thead>
-              <tr>
-                <th>Order</th>
-                <th>Table</th>
-                <th>Customer</th>
-                <th>Waiter</th>
-                <th>Status</th>
-                <th class="right">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (o of recentOrders(); track o.id) {
-                <tr>
-                  <td class="mono">{{ o.id.slice(-6) }}</td>
-                  <td>{{ o.tableNumber }}</td>
-                  <td>{{ o.customerName || 'Walk-in' }}</td>
-                  <td>{{ o.waiterName }}</td>
-                  <td><span class="badge" [class]="o.status">{{ o.status }}</span></td>
-                  <td class="right mono">{{ orderTotal(o) | currency:'KES ':'symbol':'1.0-0' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+          <div class="space-y-3">
+            @for (item of topItems(); track item.name) {
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-sm font-medium">{{ item.name }}</div>
+                  <div class="text-xs text-[hsl(var(--muted-foreground))]">
+                    {{ item.quantity }} sold
+                  </div>
+                </div>
+                <div class="text-sm font-semibold">
+                  {{ item.revenue | currency: 'KES ' : 'symbol' : '1.0-0' }}
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="ui-card p-4">
+        <div class="mb-3 text-sm font-semibold">Recent orders</div>
+        @if (recentOrders().length === 0) {
+          <p class="text-sm text-[hsl(var(--muted-foreground))]">
+            No orders yet.
+          </p>
+        } @else {
+          <div class="space-y-3">
+            @for (o of recentOrders(); track o.id) {
+              <div
+                class="flex items-center justify-between gap-3 border-b pb-3 last:border-0 last:pb-0"
+              >
+                <div class="min-w-0">
+                  <div class="text-sm font-medium">
+                    Table {{ o.tableNumber }} ·
+                    {{ o.customerName || 'Walk-in' }}
+                  </div>
+                  <div class="text-xs text-[hsl(var(--muted-foreground))]">
+                    {{ o.waiterName || 'Unassigned' }}
+                  </div>
+                </div>
+                <div class="text-right">
+                  <span class="ui-badge" [class]="o.status">{{
+                    o.status
+                  }}</span>
+                  <div class="mt-1 text-xs font-semibold">
+                    {{
+                      data.orderTotal(o) | currency: 'KES ' : 'symbol' : '1.0-0'
+                    }}
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
         }
       </div>
     </div>
   `,
 })
 export class DashboardComponent {
-  readonly store = inject(StoreService);
-  readonly statuses: OrderStatus[] = ['pending', 'preparing', 'ready', 'served', 'completed', 'cancelled'];
+  readonly data = inject(DataService);
+  readonly theme = inject(ThemeService);
+  readonly statuses: OrderStatus[] = [
+    'pending',
+    'preparing',
+    'ready',
+    'served',
+    'completed',
+    'cancelled',
+  ];
 
-  readonly totalOrders = computed(() => this.store.orders().length);
-  readonly pendingOrders = computed(() => this.store.orders().filter((o) => ['pending', 'preparing', 'ready', 'served'].includes(o.status)).length);
-  readonly feedbackCount = computed(() => this.store.feedback().length);
+  readonly totalOrders = computed(() => this.data.orders().length);
+  readonly activeOrders = computed(
+    () =>
+      this.data
+        .orders()
+        .filter((o) =>
+          ['pending', 'preparing', 'ready', 'served'].includes(o.status)
+        ).length
+  );
+  readonly feedbackCount = computed(() => this.data.feedback().length);
   readonly avgFood = computed(() => {
-    const f = this.store.feedback();
+    const f = this.data.feedback();
     return f.length ? f.reduce((s, x) => s + x.foodRating, 0) / f.length : 0;
   });
   readonly avgService = computed(() => {
-    const f = this.store.feedback();
+    const f = this.data.feedback();
     return f.length ? f.reduce((s, x) => s + x.serviceRating, 0) / f.length : 0;
   });
   readonly paidRevenue = computed(() =>
-    this.store.payments().flatMap((p) => p.parts).filter((p) => p.status === 'paid' || p.status === 'reconciled').reduce((s, p) => s + p.amount, 0)
+    this.data
+      .payments()
+      .flatMap((p) => p.parts)
+      .filter((p) => p.status === 'paid' || p.status === 'reconciled')
+      .reduce((s, p) => s + p.amount, 0)
   );
   readonly unpaidRevenue = computed(() =>
-    this.store.payments().flatMap((p) => p.parts).filter((p) => p.status === 'pending').reduce((s, p) => s + p.amount, 0)
+    this.data
+      .payments()
+      .flatMap((p) => p.parts)
+      .filter((p) => p.status === 'pending')
+      .reduce((s, p) => s + p.amount, 0)
   );
   readonly topItems = computed(() => {
-    const map = new Map<string, { name: string; quantity: number; revenue: number }>();
-    for (const o of this.store.orders()) {
+    const map = new Map<
+      string,
+      { name: string; quantity: number; revenue: number }
+    >();
+    for (const o of this.data.orders()) {
       if (o.status === 'cancelled') continue;
       for (const i of o.items) {
-        const cur = map.get(i.menuItemId) ?? { name: i.name, quantity: 0, revenue: 0 };
+        const cur = map.get(i.menuItemId) ?? {
+          name: i.name,
+          quantity: 0,
+          revenue: 0,
+        };
         cur.quantity += i.quantity;
         cur.revenue += i.quantity * i.price;
         map.set(i.menuItemId, cur);
       }
     }
-    return Array.from(map.values()).sort((a, b) => b.quantity - a.quantity).slice(0, 5);
+    return Array.from(map.values())
+      .sort((a, b) => b.quantity - a.quantity)
+      .slice(0, 5);
   });
-  readonly recentOrders = computed(() => this.store.orders().slice(0, 8));
+  readonly recentOrders = computed(() => this.data.orders().slice(0, 8));
 
   statusCount(status: OrderStatus): number {
-    return this.store.orders().filter((o) => o.status === status).length;
-  }
-  orderTotal(order: { items: { price: number; quantity: number }[] }): number {
-    return order.items.reduce((s, i) => s + i.price * i.quantity, 0);
+    return this.data.orders().filter((o) => o.status === status).length;
   }
 }

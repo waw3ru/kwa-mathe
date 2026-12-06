@@ -1,0 +1,123 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+
+import { AuthService, ThemeService } from '../../services';
+
+@Component({
+  selector: 'mathe-login',
+  standalone: true,
+  imports: [FormsModule],
+  template: `
+    <div class="min-h-screen bg-[hsl(var(--background))] px-4 py-8">
+      <div
+        class="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col justify-center"
+      >
+        <div class="mb-8 text-center">
+          <div
+            class="mx-auto mb-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-3xl text-lg font-bold"
+            [style.background]="theme.current.primaryColor"
+            style="color:#f6f3ea"
+          >
+            @if (theme.current.logoUrl) {
+              <img
+                [src]="theme.current.logoUrl"
+                alt="logo"
+                class="h-full w-full object-cover"
+              />
+            } @else {
+              <span>KM</span>
+            }
+          </div>
+          <h1
+            class="text-3xl font-bold text-[hsl(var(--foreground))]"
+            style="font-family:var(--font-display)"
+          >
+            {{ theme.current.brandName }}
+          </h1>
+          <p class="mt-2 text-sm text-[hsl(var(--muted-foreground))]">
+            Sign in to manage orders, kitchen, and service.
+          </p>
+        </div>
+
+        <div class="ui-card p-5">
+          <div class="space-y-4">
+            <div>
+              <label class="ui-label" for="email">Email</label>
+              <input
+                id="email"
+                class="ui-input"
+                type="email"
+                [(ngModel)]="email"
+                placeholder="you@example.com"
+                autocomplete="username"
+              />
+            </div>
+            <div>
+              <label class="ui-label" for="password">Password</label>
+              <input
+                id="password"
+                class="ui-input"
+                type="password"
+                [(ngModel)]="password"
+                placeholder="Your password"
+                autocomplete="current-password"
+              />
+            </div>
+            @if (error()) {
+              <div
+                class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              >
+                {{ error() }}
+              </div>
+            }
+            <button
+              class="ui-btn w-full"
+              type="button"
+              (click)="submit()"
+              [disabled]="loading()"
+            >
+              {{ loading() ? 'Signing in…' : 'Sign in' }}
+            </button>
+          </div>
+        </div>
+
+        <p class="mt-6 text-center text-xs text-[hsl(var(--muted-foreground))]">
+          Staff accounts are created by the owner. Check your email invite if
+          you're new.
+        </p>
+      </div>
+    </div>
+  `,
+})
+export class LoginComponent {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  readonly theme = inject(ThemeService);
+
+  email = '';
+  password = '';
+  readonly loading = signal(false);
+  readonly error = signal('');
+
+  async submit() {
+    this.error.set('');
+    if (!this.email.trim() || !this.password) {
+      this.error.set('Email and password are required.');
+      return;
+    }
+    this.loading.set(true);
+    try {
+      await this.auth.signIn(this.email.trim(), this.password);
+      if (this.auth.mustSetPassword()) {
+        await this.router.navigateByUrl('/set-password');
+      } else {
+        await this.router.navigateByUrl('/home');
+      }
+    } catch (e: unknown) {
+      this.error.set(e instanceof Error ? e.message : 'Could not sign in.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+}
