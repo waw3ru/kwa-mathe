@@ -2,6 +2,8 @@
   "name": "kwa-mathe",
   "version": "0.0.0",
   "scripts": {
+    "deploy": "pnpm run build && wrangler deploy",
+    "preview": "pnpm run build && wrangler dev",
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
@@ -59,6 +61,7 @@
     "prettier": "~3.6.2",
     "tailwindcss": "~3.4.17",
     "typescript": "~5.9.3",
-    "typescript-eslint": "~8.46.3"
+    "typescript-eslint": "~8.46.3",
+    "wrangler": "^4.171.0"
   }
 }
