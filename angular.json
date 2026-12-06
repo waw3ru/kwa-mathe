@@ -3,6 +3,7 @@
   "version": 1,
   "newProjectRoot": "projects",
   "cli": {
+    "packageManager": "pnpm",
     "analytics": "4aa0ae2d-ca0a-499f-bf1b-cc1b992c3316",
     "schematicCollections": ["@angular-eslint/schematics"]
   },
@@ -58,7 +59,7 @@
               "@angular/cdk/overlay-prebuilt.css",
               "src/styles.scss"
             ],
-            "scripts": [],
+            "scripts": []
           },
           "configurations": {
             "production": {
@@ -119,7 +120,7 @@
               }
             ],
             "styles": ["src/styles.scss"],
-            "scripts": [],
+            "scripts": []
           }
         },
         "lint": {

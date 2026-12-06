@@ -34,13 +34,14 @@ import { ThemeToggleComponent } from '../../ui/theme-toggle.component';
             }
           </div>
           <h1
-            class="text-3xl font-bold text-[hsl(var(--foreground))]"
+            class="block text-3xl font-bold leading-tight text-primary"
             style="font-family:var(--font-display)"
           >
-            {{ theme.current.brandName }}
+            Sign in
           </h1>
           <p class="mt-2 text-sm text-[hsl(var(--muted-foreground))]">
-            Sign in to manage orders, kitchen, and service.
+            Manage orders, kitchen, and service for
+            {{ theme.current.brandName || 'Kwa Mathe' }}.
           </p>
         </div>
 
