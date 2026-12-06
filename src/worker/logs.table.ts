@@ -5,11 +5,11 @@ export class LogsTable {
     //
   }
 
-  createLogEntry(data: LogRecord) {
+  createLogEntry(_data: LogRecord) {
     //
   }
 
-  queryLogEntries($q: { start: number; end: number }) {
+  queryLogEntries(_$q: { start: number; end: number }) {
     //
   }
 

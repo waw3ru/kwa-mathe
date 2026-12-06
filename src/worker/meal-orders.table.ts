@@ -5,7 +5,7 @@ export class MealOrdersTable {
     //
   }
 
-  addMealOrder(order: MealOrderRecord) {
+  addMealOrder(_order: MealOrderRecord) {
     //
   }
 
@@ -17,14 +17,14 @@ export class MealOrdersTable {
     //
   }
 
-  updateMealOrder(data: {
+  updateMealOrder(_data: {
     orderId: string;
     data: Omit<MealRecord, 'orderId' | 'status'>;
   }) {
     //
   }
 
-  updateMealOrderStatus(data: Pick<MealOrderRecord, 'orderId' | 'status'>) {
+  updateMealOrderStatus(_data: Pick<MealOrderRecord, 'orderId' | 'status'>) {
     //
   }
 }

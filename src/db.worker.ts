@@ -1,14 +1,15 @@
 /// <reference lib="webworker" />
 
 import type { OpType } from './@types';
-import { ops } from './app/db';
+import { Database } from './worker/database';
+
+const db = new Database();
 
 addEventListener(
   'message',
   ({ data }: MessageEvent<{ message: OpType; data: never }>) => {
     try {
-      const reply = ops(data);
-
+      const reply = db.connect(data);
       postMessage({
         message: data.message,
         data: reply,

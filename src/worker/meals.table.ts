@@ -5,7 +5,7 @@ export class MealsTable {
     //
   }
 
-  saveMeal(data: MealRecord) {
+  saveMeal(_data: MealRecord) {
     //
   }
 
@@ -13,11 +13,11 @@ export class MealsTable {
     //
   }
 
-  getMeal(mealId: string) {
-    //]
+  getMeal(_mealId: string) {
+    //
   }
 
-  updateMeal(updates: { mealId: string; data: Omit<MealRecord, 'mealId'> }) {
+  updateMeal(_updates: { mealId: string; data: Omit<MealRecord, 'mealId'> }) {
     //
   }
 }

@@ -1,8 +1,5 @@
-import type { DbOp } from './app/db/constants';
-
 export type JSONArrayString = `[${string}]`;
-export type DbMessageType = typeof DbOp;
-export type OpType = DbMessageType[keyof DbMessageType];
+export type OpType = string;
 export type MealCategoryType = 'food' | 'beverage' | 'soft-drink';
 export type OrderStatusType =
   | 'pending'

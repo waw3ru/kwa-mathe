@@ -5,7 +5,7 @@ export class TransactionsTable {
     //
   }
 
-  saveTransaction(data: TransactionRecord) {
+  saveTransaction(_data: TransactionRecord) {
     //
   }
 
@@ -13,7 +13,7 @@ export class TransactionsTable {
     //
   }
 
-  getTransaction(transactionId: number) {
+  getTransaction(_transactionId: number) {
     //
   }
 }

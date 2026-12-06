@@ -8,22 +8,17 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          version: 8
-
-      - name: Configure node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '20.x'
+          bun-version: latest
 
       - name: Setup project
-        run: pnpm install
+        run: bun install --frozen-lockfile
 
       - name: Formatting
-        run: pnpm format
+        run: bun run format
 
       - name: Linting
-        run: pnpm lint
+        run: bun run lint

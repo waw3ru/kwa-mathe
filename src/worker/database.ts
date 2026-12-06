@@ -1,4 +1,4 @@
-import { createStore, Store } from 'tinybase';
+import * as tinybase from 'tinybase';
 
 import { DatabaseTablesRecord, WorkerOp } from './@types';
 
@@ -10,7 +10,7 @@ const DatabaseTables: DatabaseTablesRecord = Object.freeze({
 });
 
 export class Database {
-  static db: Store;
+  static db: tinybase.Store;
 
   readonly #tables = DatabaseTables;
 
@@ -18,8 +18,8 @@ export class Database {
     this.#create();
   }
 
-  connect({ message, data }: WorkerOp) {
-    const [tableName, tableOp] = message;
+  connect({ message, data: _data }: WorkerOp) {
+    const [tableName, _tableOp] = message;
     switch (tableName) {
       case DatabaseTables.MEALS:
         return;
@@ -31,7 +31,7 @@ export class Database {
   }
 
   #create() {
-    Database.db = createStore();
+    Database.db = tinybase.createStore();
     Database.db.setTable(this.#tables.LOGS, {});
     Database.db.setTable(this.#tables.MEALS, {});
     Database.db.setTable(this.#tables.MEAL_ORDERS, {});
