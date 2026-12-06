@@ -1,5 +1,6 @@
 import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
+import type { ChartData, ChartOptions } from 'chart.js';
 import { NgChartsModule } from 'ng2-charts';
 
 import type { OrderStatus } from '../../../common';
@@ -82,15 +83,29 @@ import { DataService, ThemeService } from '../../services';
         </div>
       </div>
 
-      <div class="ui-card p-4">
-        <div class="mb-3 text-sm font-semibold">Order status</div>
-        <div class="space-y-2">
-          @for (s of statuses; track s) {
-            <div class="flex items-center justify-between gap-3">
-              <span class="ui-badge" [class]="s">{{ s }}</span>
-              <span class="text-sm font-semibold">{{ statusCount(s) }}</span>
-            </div>
-          }
+      <div class="grid gap-3 lg:grid-cols-2">
+        <div class="ui-card p-4">
+          <div class="mb-3 text-sm font-semibold">Revenue distribution</div>
+          <div class="h-64">
+            <canvas
+              baseChart
+              [type]="'doughnut'"
+              [data]="revenueDistribution()"
+              [options]="doughnutOptions"
+            ></canvas>
+          </div>
+        </div>
+
+        <div class="ui-card p-4">
+          <div class="mb-3 text-sm font-semibold">Order status distribution</div>
+          <div class="h-64">
+            <canvas
+              baseChart
+              [type]="'doughnut'"
+              [data]="orderStatusDistribution()"
+              [options]="doughnutOptions"
+            ></canvas>
+          </div>
         </div>
       </div>
 
@@ -169,6 +184,20 @@ export class DashboardComponent {
     'completed',
     'cancelled',
   ];
+  readonly doughnutOptions: ChartOptions<'doughnut'> = {
+    responsive: true,
+    maintainAspectRatio: false,
+    cutout: '68%',
+    plugins: {
+      legend: {
+        position: 'bottom',
+        labels: {
+          usePointStyle: true,
+          padding: 12,
+        },
+      },
+    },
+  };
 
   readonly totalOrders = computed(() => this.data.orders().length);
   readonly activeOrders = computed(
@@ -202,6 +231,57 @@ export class DashboardComponent {
       .filter((p) => p.status === 'pending')
       .reduce((s, p) => s + p.amount, 0)
   );
+  readonly revenueDistribution = computed<
+    ChartData<'doughnut', number[], string>
+  >(() => {
+    const parts = this.data.payments().flatMap((payment) => payment.parts);
+    const paid = parts
+      .filter((part) => part.status === 'paid')
+      .reduce((sum, part) => sum + part.amount, 0);
+    const reconciled = parts
+      .filter((part) => part.status === 'reconciled')
+      .reduce((sum, part) => sum + part.amount, 0);
+    const outstanding = parts
+      .filter((part) => part.status === 'pending')
+      .reduce((sum, part) => sum + part.amount, 0);
+    const failed = parts
+      .filter((part) => part.status === 'failed')
+      .reduce((sum, part) => sum + part.amount, 0);
+
+    return {
+      labels: ['Paid', 'Reconciled', 'Outstanding', 'Failed'],
+      datasets: [
+        {
+          data: [paid, reconciled, outstanding, failed],
+          backgroundColor: ['#18321f', '#d4a24a', '#94a3b8', '#ef4444'],
+          borderWidth: 0,
+          hoverOffset: 4,
+        },
+      ],
+    };
+  });
+  readonly orderStatusDistribution = computed<
+    ChartData<'doughnut', number[], string>
+  >(() => ({
+    labels: this.statuses.map((status) =>
+      status.charAt(0).toUpperCase() + status.slice(1)
+    ),
+    datasets: [
+      {
+        data: this.statuses.map((status) => this.statusCount(status)),
+        backgroundColor: [
+          '#94a3b8',
+          '#60a5fa',
+          '#d4a24a',
+          '#8b5cf6',
+          '#18321f',
+          '#ef4444',
+        ],
+        borderWidth: 0,
+        hoverOffset: 4,
+      },
+    ],
+  }));
   readonly topItems = computed(() => {
     const map = new Map<
       string,

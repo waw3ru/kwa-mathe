@@ -1,3 +1,4 @@
+import { NgClass } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import {
   Router,
@@ -17,6 +18,8 @@ import {
   LucideInfo,
   LucideLayoutDashboard,
   LucideLogOut,
+  LucidePanelLeftClose,
+  LucidePanelLeftOpen,
   LucideSettings,
   LucideShoppingCart,
   LucideStar,
@@ -45,6 +48,7 @@ interface NavItem {
   standalone: true,
   imports: [
     RouterOutlet,
+    NgClass,
     RouterLink,
     RouterLinkActive,
     ThemeToggleComponent,
@@ -54,6 +58,8 @@ interface NavItem {
     LucideDynamicIcon,
     LucideInfo,
     LucideLogOut,
+    LucidePanelLeftClose,
+    LucidePanelLeftOpen,
     LucideX,
   ],
   template: `
@@ -65,6 +71,21 @@ interface NavItem {
           class="flex h-14 w-full items-center justify-between gap-3 px-3 sm:px-5"
         >
           <div class="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              class="ui-btn-ghost hidden !p-2 md:inline-flex"
+              [attr.aria-label]="
+                sidebarExpanded() ? 'Collapse sidebar' : 'Expand sidebar'
+              "
+              [attr.aria-expanded]="sidebarExpanded()"
+              (click)="toggleSidebar()"
+            >
+              @if (sidebarExpanded()) {
+                <svg lucidePanelLeftClose class="h-5 w-5"></svg>
+              } @else {
+                <svg lucidePanelLeftOpen class="h-5 w-5"></svg>
+              }
+            </button>
             <a
               routerLink="/home"
               class="flex min-w-0 items-center gap-3"
@@ -252,32 +273,46 @@ interface NavItem {
 
       <div class="flex">
         <aside
-          class="fixed left-0 top-14 bottom-0 z-20 hidden w-60 border-r border-[hsl(var(--sidebar-border))] bg-[hsl(var(--sidebar))] p-3 text-[hsl(var(--sidebar-foreground))] md:flex md:flex-col"
+          class="fixed left-0 top-14 bottom-0 z-20 hidden border-r border-[hsl(var(--sidebar-border))] bg-[hsl(var(--sidebar))] p-2 text-[hsl(var(--sidebar-foreground))] transition-[width] duration-200 md:flex md:flex-col"
+          [class.w-60]="sidebarExpanded()"
+          [class.w-16]="!sidebarExpanded()"
           aria-label="Primary"
         >
           <nav class="flex flex-1 flex-col gap-1">
             @for (item of navItems(); track item.path) {
               <a
                 [routerLink]="item.path"
+                [attr.title]="sidebarExpanded() ? null : item.label"
                 routerLinkActive="!bg-[hsl(var(--sidebar-accent))] !text-[hsl(var(--sidebar-accent-foreground))]"
-                class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[hsl(var(--sidebar-foreground)/0.72)] transition-colors hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]"
+                class="flex items-center rounded-xl py-2.5 text-sm font-medium text-[hsl(var(--sidebar-foreground)/0.72)] transition-colors hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]"
+                [class.justify-center]="!sidebarExpanded()"
+                [class.gap-3]="sidebarExpanded()"
+                [class.px-3]="sidebarExpanded()"
+                [class.px-2]="!sidebarExpanded()"
               >
                 <svg [lucideIcon]="item.icon" class="h-5 w-5 shrink-0"></svg>
-                <span>{{ item.label }}</span>
+                @if (sidebarExpanded()) {
+                  <span>{{ item.label }}</span>
+                }
               </a>
             }
           </nav>
-          <div
-            class="mt-3 border-t border-[hsl(var(--sidebar-border))] pt-3 text-[11px] text-[hsl(var(--sidebar-foreground)/0.6)]"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <span>{{ data.online() ? 'Online' : 'Offline' }}</span>
-              <span>{{ data.pendingCount() }} pending</span>
+          @if (sidebarExpanded()) {
+            <div
+              class="mt-3 border-t border-[hsl(var(--sidebar-border))] pt-3 text-[11px] text-[hsl(var(--sidebar-foreground)/0.6)]"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span>{{ data.online() ? 'Online' : 'Offline' }}</span>
+                <span>{{ data.pendingCount() }} pending</span>
+              </div>
             </div>
-          </div>
+          }
         </aside>
 
-        <div class="min-w-0 flex-1 pb-24 md:pb-0 md:pl-60">
+        <div
+          class="min-w-0 flex-1 pb-[calc(8rem+env(safe-area-inset-bottom))] md:pb-0"
+          [ngClass]="sidebarExpanded() ? 'md:pl-60' : 'md:pl-16'"
+        >
           <main class="mx-auto w-full max-w-6xl px-3 py-4 sm:px-5">
             <router-outlet />
           </main>
@@ -285,22 +320,20 @@ interface NavItem {
       </div>
 
       <nav
-        class="fixed inset-x-0 bottom-0 z-30 border-t bg-[hsl(var(--card)/0.97)] backdrop-blur md:hidden"
+        class="fixed inset-x-0 bottom-0 z-30 border-t border-[hsl(var(--border))] bg-[hsl(var(--card)/0.98)] pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_hsl(var(--foreground)/0.08)] backdrop-blur-xl md:hidden"
         aria-label="Primary"
       >
         <div
-          class="mx-auto grid max-w-3xl"
-          [style.gridTemplateColumns]="
-            'repeat(' + navItems().length + ', minmax(0,1fr))'
-          "
+          class="mx-auto flex max-w-3xl flex-wrap justify-center gap-1 px-2 pt-1.5"
         >
           @for (item of navItems(); track item.path) {
             <a
               [routerLink]="item.path"
-              routerLinkActive="!text-[hsl(var(--primary))]"
-              class="flex flex-col items-center gap-1 px-1 py-2.5 text-[10px] font-semibold text-[hsl(var(--muted-foreground))]"
+              routerLinkActive="!bg-[hsl(var(--primary)/0.1)] !text-[hsl(var(--primary))] dark:!bg-[hsl(var(--primary))] dark:!text-[hsl(var(--primary-foreground))]"
+              ariaCurrentWhenActive="page"
+              class="flex min-h-14 w-[calc((100%_-_0.75rem)/4)] flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--muted)/0.7)]"
             >
-              <svg [lucideIcon]="item.icon" class="h-5 w-5"></svg>
+              <svg [lucideIcon]="item.icon" class="h-5 w-5 shrink-0"></svg>
               <span class="max-w-full truncate">{{ item.shortLabel }}</span>
             </a>
           }
@@ -316,6 +349,7 @@ export class ShellComponent {
   readonly data = inject(DataService);
   private readonly router = inject(Router);
   readonly showNotices = signal(false);
+  readonly sidebarExpanded = signal(true);
 
   private readonly allNav: NavItem[] = [
     {
@@ -397,6 +431,10 @@ export class ShellComponent {
 
   toggleNotices() {
     this.showNotices.update((value) => !value);
+  }
+
+  toggleSidebar() {
+    this.sidebarExpanded.update((expanded) => !expanded);
   }
 
   async logout() {
