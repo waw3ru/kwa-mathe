@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
 
 import { SupabaseService } from './supabase.service';
@@ -10,6 +11,8 @@ export interface BrandSettings {
   backgroundColor: string;
 }
 
+export type ThemeMode = 'light' | 'dark';
+
 export const DEFAULT_BRAND: BrandSettings = {
   brandName: 'Kwa Mathe',
   logoUrl: '',
@@ -18,9 +21,10 @@ export const DEFAULT_BRAND: BrandSettings = {
   backgroundColor: '#f6f7f2',
 };
 
-const KEY = 'km-brand-settings';
+const BRAND_KEY = 'km-brand-settings';
+const MODE_KEY = 'km-theme-mode';
 
-function hexToHsl(hex: string): string {
+function normalizeHex(hex: string): string | null {
   const clean = hex.replace('#', '').trim();
   const full =
     clean.length === 3
@@ -29,7 +33,12 @@ function hexToHsl(hex: string): string {
           .map((c) => c + c)
           .join('')
       : clean;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '147 35% 17%';
+  return /^[0-9a-fA-F]{6}$/.test(full) ? full : null;
+}
+
+function hexToHsl(hex: string): string {
+  const full = normalizeHex(hex);
+  if (!full) return '147 35% 17%';
   const r = parseInt(full.slice(0, 2), 16) / 255;
   const g = parseInt(full.slice(2, 4), 16) / 255;
   const b = parseInt(full.slice(4, 6), 16) / 255;
@@ -58,15 +67,8 @@ function hexToHsl(hex: string): string {
 }
 
 function contrastForeground(hex: string): string {
-  const clean = hex.replace('#', '').trim();
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '45 30% 96%';
+  const full = normalizeHex(hex);
+  if (!full) return '45 30% 96%';
   const r = parseInt(full.slice(0, 2), 16);
   const g = parseInt(full.slice(2, 4), 16);
   const b = parseInt(full.slice(4, 6), 16);
@@ -74,10 +76,29 @@ function contrastForeground(hex: string): string {
   return yiq >= 140 ? '150 20% 10%' : '45 30% 96%';
 }
 
+/**
+ * Only allow image URLs that are http(s), relative, blob or data:image.
+ * This prevents `javascript:` and other unsafe URL schemes reaching [src].
+ */
+export function isSafeImageUrl(value: string): boolean {
+  const url = value.trim();
+  if (!url) return false;
+  if (url.startsWith('/') || url.startsWith('blob:')) return true;
+  if (url.startsWith('data:image/')) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly supa = inject(SupabaseService);
+  private readonly document = inject(DOCUMENT);
   readonly settings = signal<BrandSettings>({ ...DEFAULT_BRAND });
+  readonly mode = signal<ThemeMode>('light');
 
   constructor() {
     this.loadLocal();
@@ -88,9 +109,33 @@ export class ThemeService {
     return this.settings();
   }
 
+  get isDark(): boolean {
+    return this.mode() === 'dark';
+  }
+
+  toggleMode() {
+    this.setMode(this.mode() === 'dark' ? 'light' : 'dark');
+  }
+
+  setMode(mode: ThemeMode) {
+    this.mode.set(mode);
+    this.document.documentElement.classList.toggle('dark', mode === 'dark');
+    localStorage.setItem(MODE_KEY, mode);
+  }
+
   private loadLocal() {
     try {
-      const raw = localStorage.getItem(KEY);
+      const storedMode = localStorage.getItem(MODE_KEY) as ThemeMode | null;
+      const prefersDark =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+      this.setMode(storedMode ?? (prefersDark ? 'dark' : 'light'));
+    } catch {
+      this.setMode('light');
+    }
+
+    try {
+      const raw = localStorage.getItem(BRAND_KEY);
       if (raw) this.apply({ ...DEFAULT_BRAND, ...JSON.parse(raw) }, false);
       else this.apply({ ...DEFAULT_BRAND }, false);
     } catch {
@@ -124,24 +169,39 @@ export class ThemeService {
   }
 
   apply(settings: BrandSettings, persistLocal = true) {
-    this.settings.set({ ...settings });
-    const root = document.documentElement;
-    root.style.setProperty('--primary', hexToHsl(settings.primaryColor));
+    const safeSettings: BrandSettings = {
+      ...settings,
+      logoUrl: isSafeImageUrl(settings.logoUrl) ? settings.logoUrl : '',
+    };
+    this.settings.set(safeSettings);
+    const root = this.document.documentElement;
+    const primaryHsl = hexToHsl(safeSettings.primaryColor);
+    root.style.setProperty('--primary', primaryHsl);
     root.style.setProperty(
       '--primary-foreground',
-      contrastForeground(settings.primaryColor)
+      contrastForeground(safeSettings.primaryColor)
     );
-    root.style.setProperty('--accent', hexToHsl(settings.accentColor));
+    root.style.setProperty('--ring', primaryHsl);
+    root.style.setProperty('--accent', hexToHsl(safeSettings.accentColor));
     root.style.setProperty(
       '--accent-foreground',
-      contrastForeground(settings.accentColor)
+      contrastForeground(safeSettings.accentColor)
     );
-    root.style.setProperty('--background', hexToHsl(settings.backgroundColor));
-    root.style.setProperty('--ring', hexToHsl(settings.primaryColor));
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', settings.primaryColor);
-    if (persistLocal) localStorage.setItem(KEY, JSON.stringify(settings));
-    else localStorage.setItem(KEY, JSON.stringify(settings));
+    root.style.setProperty(
+      '--background',
+      hexToHsl(safeSettings.backgroundColor)
+    );
+    root.style.setProperty('--sidebar', primaryHsl);
+    root.style.setProperty(
+      '--sidebar-foreground',
+      contrastForeground(safeSettings.primaryColor)
+    );
+    root.style.setProperty('--sidebar-accent', '0 0% 100% / 0.12');
+    root.style.setProperty('--sidebar-border', '0 0% 100% / 0.16');
+    const meta = this.document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', safeSettings.primaryColor);
+    if (persistLocal)
+      localStorage.setItem(BRAND_KEY, JSON.stringify(safeSettings));
   }
 
   async save(settings: BrandSettings) {

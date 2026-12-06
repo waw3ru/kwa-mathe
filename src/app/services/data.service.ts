@@ -10,6 +10,7 @@ import type {
   PaymentMethod,
   PaymentPart,
 } from '../../common';
+import { AuthService } from './auth.service';
 import { NotifyService } from './notify.service';
 import { SupabaseService } from './supabase.service';
 
@@ -21,6 +22,7 @@ interface DbMenuItem {
   price: number;
   available: boolean;
   chef_name: string;
+  image_url?: string;
   created_at: string;
 }
 interface DbOrder {
@@ -94,6 +96,7 @@ export class DataService {
 
   private readonly supa = inject(SupabaseService);
   private readonly notify = inject(NotifyService);
+  private readonly auth = inject(AuthService);
 
   constructor() {
     this.loadCache();
@@ -114,6 +117,7 @@ export class DataService {
         this.loadCache();
         return;
       }
+      const includeFeedback = this.auth.isOwner();
       const [menuRes, ordersRes, paymentsRes, feedbackRes] = await Promise.all([
         this.supa.client
           .from('menu_items')
@@ -128,10 +132,12 @@ export class DataService {
           .from('payments')
           .select('*')
           .order('created_at', { ascending: false }),
-        this.supa.client
-          .from('feedback')
-          .select('*')
-          .order('created_at', { ascending: false }),
+        includeFeedback
+          ? this.supa.client
+              .from('feedback')
+              .select('*')
+              .order('created_at', { ascending: false })
+          : Promise.resolve({ data: this.feedback(), error: null }),
       ]);
       if (!menuRes.error && menuRes.data)
         this.menu.set((menuRes.data as DbMenuItem[]).map(this.mapMenu));
@@ -534,6 +540,7 @@ export class DataService {
     price: Number(r.price),
     available: r.available,
     chefName: r.chef_name,
+    imageUrl: r.image_url || '',
   });
   private mapOrder = (r: DbOrder): Order => ({
     id: r.id,
@@ -578,6 +585,7 @@ export class DataService {
       price: m.price,
       available: m.available,
       chef_name: m.chefName,
+      image_url: m.imageUrl || '',
     };
   }
   private orderToDb(o: Order) {

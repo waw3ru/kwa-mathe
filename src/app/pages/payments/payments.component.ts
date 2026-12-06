@@ -4,12 +4,20 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 
 import type { Order, Payment, PaymentMethod } from '../../../common';
-import { DataService, NotifyService } from '../../services';
+import { DataService, NotifyService, ThemeService } from '../../services';
+import { PaginationComponent } from '../../ui/pagination.component';
+import { SearchSelectComponent } from '../../ui/search-select.component';
 
 @Component({
   selector: 'mathe-payments',
   standalone: true,
-  imports: [FormsModule, CurrencyPipe, DatePipe],
+  imports: [
+    FormsModule,
+    CurrencyPipe,
+    DatePipe,
+    PaginationComponent,
+    SearchSelectComponent,
+  ],
   template: `
     <div class="space-y-4">
       <div>
@@ -33,42 +41,32 @@ import { DataService, NotifyService } from '../../services';
         <div class="text-sm font-semibold">Create payment</div>
         <div>
           <label class="ui-label" for="pay-order">Order</label>
-          <select
-            id="pay-order"
-            class="ui-input"
-            [(ngModel)]="selectedOrderId"
-            (ngModelChange)="onOrderChange()"
-          >
-            <option value="">Select order</option>
-            @for (o of payableOrders(); track o.id) {
-              <option [value]="o.id">
-                Table {{ o.tableNumber }} · #{{ o.id.slice(-6) }} ·
-                {{ data.orderTotal(o) | currency: 'KES ' : 'symbol' : '1.0-0' }}
-              </option>
-            }
-          </select>
+          <mathe-search-select
+            [options]="orderOptions()"
+            [ngModel]="selectedOrderId"
+            (ngModelChange)="selectedOrderId = $event; onOrderChange()"
+            placeholder="Select order"
+            searchPlaceholder="Search orders…"
+          />
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="ui-label" for="pay-mode">Bill mode</label>
-            <select
-              id="pay-mode"
-              class="ui-input"
-              [(ngModel)]="mode"
-              (ngModelChange)="onModeChange()"
-            >
-              <option value="whole">Whole bill</option>
-              <option value="equal">Split equally</option>
-              <option value="per-contribution">By contribution</option>
-            </select>
+            <mathe-search-select
+              [options]="modeOptions"
+              [ngModel]="mode"
+              (ngModelChange)="setMode($event)"
+              placeholder="Bill mode"
+            />
           </div>
           <div>
             <label class="ui-label" for="pay-method">Method</label>
-            <select id="pay-method" class="ui-input" [(ngModel)]="method">
-              @for (m of methods; track m.value) {
-                <option [value]="m.value">{{ m.label }}</option>
-              }
-            </select>
+            <mathe-search-select
+              [options]="methods"
+              [ngModel]="method"
+              (ngModelChange)="setMethod($event)"
+              placeholder="Payment method"
+            />
           </div>
         </div>
 
@@ -143,15 +141,12 @@ import { DataService, NotifyService } from '../../services';
                       <label class="ui-label" [attr.for]="'method-' + i"
                         >Method</label
                       >
-                      <select
-                        class="ui-input"
-                        [attr.id]="'method-' + i"
-                        [(ngModel)]="c.method"
-                      >
-                        @for (m of methods; track m.value) {
-                          <option [value]="m.value">{{ m.label }}</option>
-                        }
-                      </select>
+                      <mathe-search-select
+                        [options]="methods"
+                        [ngModel]="c.method"
+                        (ngModelChange)="setContributionMethod(c, $event)"
+                        placeholder="Method"
+                      />
                     </div>
                   </div>
                 </div>
@@ -210,7 +205,7 @@ import { DataService, NotifyService } from '../../services';
             No payments yet.
           </div>
         } @else {
-          @for (p of data.payments(); track p.id) {
+          @for (p of pagedPayments(); track p.id) {
             <div class="ui-card p-4 space-y-3">
               <div class="flex items-start justify-between gap-3">
                 <div>
@@ -313,6 +308,12 @@ import { DataService, NotifyService } from '../../services';
               </div>
             </div>
           }
+          <mathe-pagination
+            [page]="page()"
+            [total]="data.payments().length"
+            [pageSize]="pageSize"
+            (pageChange)="page.set($event)"
+          />
         }
       </div>
     </div>
@@ -320,8 +321,17 @@ import { DataService, NotifyService } from '../../services';
 })
 export class PaymentsComponent {
   readonly data = inject(DataService);
+  readonly theme = inject(ThemeService);
   private readonly route = inject(ActivatedRoute);
   private readonly notify = inject(NotifyService);
+
+  readonly page = signal(1);
+  readonly pageSize = 5;
+  readonly modeOptions = [
+    { value: 'whole', label: 'Whole bill' },
+    { value: 'equal', label: 'Split equally' },
+    { value: 'per-contribution', label: 'By contribution' },
+  ];
 
   selectedOrderId = '';
   mode: 'whole' | 'equal' | 'per-contribution' = 'whole';
@@ -350,12 +360,59 @@ export class PaymentsComponent {
   readonly payableOrders = computed(() =>
     this.data.orders().filter((o) => o.status !== 'cancelled')
   );
+  readonly orderOptions = computed(() =>
+    this.payableOrders().map((o) => ({
+      value: o.id,
+      label: `Table ${o.tableNumber} · #${o.id.slice(-6)}`,
+      hint: `KES ${this.data.orderTotal(o).toLocaleString()}`,
+    }))
+  );
+  readonly pagedPayments = computed(() => {
+    const start = (this.page() - 1) * this.pageSize;
+    return this.data.payments().slice(start, start + this.pageSize);
+  });
   selectedOrder(): Order | undefined {
     return this.data.orders().find((o) => o.id === this.selectedOrderId);
   }
   onOrderChange() {
     this.onModeChange();
     this.error.set('');
+  }
+
+  setMode(value: string) {
+    if (
+      value === 'whole' ||
+      value === 'equal' ||
+      value === 'per-contribution'
+    ) {
+      this.mode = value;
+      this.onModeChange();
+    }
+  }
+
+  setMethod(value: string) {
+    if (
+      value === 'cash' ||
+      value === 'card' ||
+      value === 'mpesa' ||
+      value === 'bank'
+    ) {
+      this.method = value;
+    }
+  }
+
+  setContributionMethod(
+    contribution: { method: PaymentMethod },
+    value: string
+  ) {
+    if (
+      value === 'cash' ||
+      value === 'card' ||
+      value === 'mpesa' ||
+      value === 'bank'
+    ) {
+      contribution.method = value;
+    }
   }
 
   onModeChange() {
@@ -476,6 +533,15 @@ export class PaymentsComponent {
     );
   }
 
+  private escapeHtml(value: unknown): string {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   printReceipt(payment: Payment, mode: 'one' | 'separate') {
     const order = this.data.getOrder(payment.orderId);
     const win = window.open('', '_blank', 'width=720,height=800');
@@ -508,25 +574,26 @@ export class PaymentsComponent {
     parts: Payment['parts'],
     title: string
   ): string {
+    const esc = (value: unknown) => this.escapeHtml(value);
     const rows = (order?.items ?? [])
       .map(
         (i) =>
-          `<tr><td>${i.quantity} x ${i.name}</td><td class="right">KES ${(i.price * i.quantity).toLocaleString()}</td></tr>`
+          `<tr><td>${esc(i.quantity)} x ${esc(i.name)}</td><td class="right">KES ${esc((i.price * i.quantity).toLocaleString())}</td></tr>`
       )
       .join('');
     const total = parts.reduce((s, p) => s + p.amount, 0);
     const partRows = parts
       .map(
         (p) =>
-          `<tr><td>${p.payerLabel} (${this.labelFor(p.method)})</td><td class="right">${p.status}</td><td class="right">KES ${p.amount.toLocaleString()}</td></tr>`
+          `<tr><td>${esc(p.payerLabel)} (${esc(this.labelFor(p.method))})</td><td class="right">${esc(p.status)}</td><td class="right">KES ${esc(p.amount.toLocaleString())}</td></tr>`
       )
       .join('');
-    return `<div class="rcpt"><h1>Kwa Mathe</h1><h2>${title}</h2>
-      <div class="muted">Order #${payment.orderId.slice(-6)} · Table ${order?.tableNumber ?? '-'} · ${new Date(payment.createdAt).toLocaleString()}</div>
-      <div class="muted">Customer: ${order?.customerName || 'Walk-in'} ${order?.customerPhone ? '(' + order.customerPhone + ')' : ''}</div>
+    return `<div class="rcpt"><h1>${esc(this.theme.current.brandName)}</h1><h2>${esc(title)}</h2>
+      <div class="muted">Order #${esc(payment.orderId.slice(-6))} · Table ${esc(order?.tableNumber ?? '-')} · ${esc(new Date(payment.createdAt).toLocaleString())}</div>
+      <div class="muted">Customer: ${esc(order?.customerName || 'Walk-in')} ${order?.customerPhone ? '(' + esc(order.customerPhone) + ')' : ''}</div>
       <table><thead><tr><th>Item</th><th class="right">Amount</th></tr></thead><tbody>${rows || '<tr><td colspan="2">Order items unavailable</td></tr>'}</tbody></table>
       <table><thead><tr><th>Payment</th><th class="right">Status</th><th class="right">Amount</th></tr></thead><tbody>${partRows}</tbody>
-      <tfoot><tr><td colspan="2" class="total">Total</td><td class="right total">KES ${total.toLocaleString()}</td></tr></tfoot></table>
+      <tfoot><tr><td colspan="2" class="total">Total</td><td class="right total">KES ${esc(total.toLocaleString())}</td></tr></tfoot></table>
       <div class="foot">Thank you for dining with us.</div></div>`;
   }
 }

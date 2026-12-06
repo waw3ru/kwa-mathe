@@ -9,7 +9,7 @@
 # Node
 /node_modules
 npm-debug.log
-yarn-error.logL4Bg@4QqFPNCEij
+yarn-error.log
 
 # IDEs and editors
 .idea/
@@ -43,6 +43,7 @@ Thumbs.db
 
 # Local env
 .env
-api/.env
-api/__pycache__/
-api/.venv/
+.env.*
+
+# Supabase CLI
+/supabase/.temp

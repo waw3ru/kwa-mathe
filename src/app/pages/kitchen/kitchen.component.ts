@@ -37,7 +37,7 @@ import { DataService, NotifyService } from '../../services';
             [class]="
               activeTab === s.value
                 ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] border-transparent'
-                : 'bg-white text-[hsl(var(--muted-foreground))]'
+                : 'bg-[hsl(var(--card))] text-[hsl(var(--muted-foreground))]'
             "
           >
             {{ s.label }} ({{ count(s.value) }})

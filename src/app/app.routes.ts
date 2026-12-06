@@ -82,7 +82,7 @@ export const routes: Routes = [
       },
       {
         path: 'feedback',
-        canActivate: [roleGuard(['owner', 'waiter'])],
+        canActivate: [roleGuard(['owner'])],
         loadComponent: () =>
           import('./pages/feedback/feedback.component').then(
             (m) => m.FeedbackComponent

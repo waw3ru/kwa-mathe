@@ -1,5 +1,7 @@
 import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
+import type { EChartsOption } from 'echarts';
+import { NgxEchartsDirective } from 'ngx-echarts';
 
 import type { OrderStatus } from '../../../common';
 import { DataService, ThemeService } from '../../services';
@@ -7,7 +9,7 @@ import { DataService, ThemeService } from '../../services';
 @Component({
   selector: 'mathe-dashboard',
   standalone: true,
-  imports: [CurrencyPipe, DecimalPipe],
+  imports: [CurrencyPipe, DecimalPipe, NgxEchartsDirective],
   template: `
     <div class="space-y-4">
       <div>
@@ -49,9 +51,7 @@ import { DataService, ThemeService } from '../../services';
             {{ paidRevenue() | currency: 'KES ' : 'symbol' : '1.0-0' }}
           </div>
           <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
-            {{
-              unpaidRevenue() | currency: 'KES ' : 'symbol' : '1.0-0'
-            }}
+            {{ unpaidRevenue() | currency: 'KES ' : 'symbol' : '1.0-0' }}
             outstanding
           </div>
         </div>
@@ -80,6 +80,17 @@ import { DataService, ThemeService } from '../../services';
           <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
             Waiter average
           </div>
+        </div>
+      </div>
+
+      <div class="grid gap-3 lg:grid-cols-2">
+        <div class="ui-card p-4">
+          <div class="mb-3 text-sm font-semibold">Revenue · last 7 days</div>
+          <div echarts [options]="revenueChart()" class="h-64 w-full"></div>
+        </div>
+        <div class="ui-card p-4">
+          <div class="mb-3 text-sm font-semibold">Order mix</div>
+          <div echarts [options]="statusChart()" class="h-64 w-full"></div>
         </div>
       </div>
 
@@ -226,6 +237,88 @@ export class DashboardComponent {
       .slice(0, 5);
   });
   readonly recentOrders = computed(() => this.data.orders().slice(0, 8));
+
+  readonly revenueChart = computed<EChartsOption>(() => {
+    const days: { label: string; key: string; value: number }[] = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const day = new Date(now);
+      day.setDate(now.getDate() - i);
+      const key = day.toISOString().slice(0, 10);
+      days.push({
+        key,
+        label: day.toLocaleDateString(undefined, { weekday: 'short' }),
+        value: 0,
+      });
+    }
+    const index = new Map(days.map((d, i) => [d.key, i]));
+    for (const payment of this.data.payments()) {
+      for (const part of payment.parts) {
+        if (part.status !== 'paid' && part.status !== 'reconciled') continue;
+        const key = new Date(part.createdAt).toISOString().slice(0, 10);
+        const i = index.get(key);
+        if (i !== undefined) days[i].value += part.amount;
+      }
+    }
+    const primary = this.theme.current.primaryColor;
+    const accent = this.theme.current.accentColor;
+    return {
+      tooltip: {
+        trigger: 'axis',
+        valueFormatter: (value) => `KES ${Number(value).toLocaleString()}`,
+      },
+      grid: { left: 6, right: 12, top: 16, bottom: 6, containLabel: true },
+      xAxis: {
+        type: 'category',
+        data: days.map((d) => d.label),
+        axisTick: { show: false },
+      },
+      yAxis: { type: 'value', splitLine: { lineStyle: { opacity: 0.15 } } },
+      series: [
+        {
+          type: 'bar',
+          data: days.map((d) => d.value),
+          barWidth: '46%',
+          itemStyle: { color: primary, borderRadius: [6, 6, 0, 0] },
+          emphasis: { itemStyle: { color: accent } },
+        },
+      ],
+    };
+  });
+
+  readonly statusChart = computed<EChartsOption>(() => {
+    const palette = [
+      this.theme.current.accentColor,
+      '#4f8a5b',
+      '#d98c3f',
+      '#5b7fc7',
+      '#8a5bbf',
+      '#b85c5c',
+    ];
+    return {
+      tooltip: { trigger: 'item' },
+      legend: {
+        bottom: 0,
+        icon: 'circle',
+        textStyle: { fontSize: 11 },
+      },
+      series: [
+        {
+          type: 'pie',
+          radius: ['48%', '72%'],
+          center: ['50%', '44%'],
+          avoidLabelOverlap: true,
+          itemStyle: { borderWidth: 2, borderColor: 'transparent' },
+          label: { show: false },
+          data: this.statuses.map((status, i) => ({
+            name: status,
+            value: this.statusCount(status),
+            itemStyle: { color: palette[i % palette.length] },
+          })),
+        },
+      ],
+    };
+  });
 
   statusCount(status: OrderStatus): number {
     return this.data.orders().filter((o) => o.status === status).length;

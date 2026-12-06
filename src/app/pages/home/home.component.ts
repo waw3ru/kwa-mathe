@@ -103,7 +103,7 @@ import { AuthService, DataService, ThemeService } from '../../services';
               >Settings</a
             >
           }
-          @if (auth.isOwner() || auth.isWaiter()) {
+          @if (auth.isOwner()) {
             <a
               routerLink="/feedback"
               class="ui-btn-secondary justify-start !py-3"

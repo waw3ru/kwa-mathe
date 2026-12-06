@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { environment } from '../../../environments/environment';
@@ -6,9 +6,13 @@ import {
   AuthService,
   DataService,
   DEFAULT_BRAND,
+  isSafeImageUrl,
   NotifyService,
+  StorageService,
   ThemeService,
 } from '../../services';
+import { PaginationComponent } from '../../ui/pagination.component';
+import { SearchSelectComponent } from '../../ui/search-select.component';
 
 interface ManagedUser {
   id: string;
@@ -24,7 +28,7 @@ interface ManagedUser {
 @Component({
   selector: 'mathe-settings',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, PaginationComponent, SearchSelectComponent],
   template: `
     <div class="space-y-4">
       <div>
@@ -53,7 +57,7 @@ interface ManagedUser {
             [class]="
               tab === t
                 ? 'border-transparent bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]'
-                : 'bg-white text-[hsl(var(--muted-foreground))]'
+                : 'bg-[hsl(var(--card))] text-[hsl(var(--muted-foreground))]'
             "
           >
             {{ t }}
@@ -86,10 +90,12 @@ interface ManagedUser {
             </div>
             <div>
               <label class="ui-label" for="st-role">Role</label>
-              <select id="st-role" class="ui-input" [(ngModel)]="inviteRole">
-                <option value="waiter">Waiter</option>
-                <option value="chef">Chef</option>
-              </select>
+              <mathe-search-select
+                [options]="roleOptions"
+                [ngModel]="inviteRole"
+                (ngModelChange)="setInviteRole($event)"
+                placeholder="Choose a role"
+              />
             </div>
           </div>
           <p class="text-xs text-[hsl(var(--muted-foreground))]">
@@ -130,7 +136,7 @@ interface ManagedUser {
             </p>
           } @else {
             <div class="space-y-3">
-              @for (u of users(); track u.id) {
+              @for (u of pagedUsers(); track u.id) {
                 <div class="rounded-2xl border p-3">
                   <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0">
@@ -152,30 +158,23 @@ interface ManagedUser {
                       <label class="ui-label" [attr.for]="'role-' + u.id"
                         >Role</label
                       >
-                      <select
-                        class="ui-input !py-2"
-                        [attr.id]="'role-' + u.id"
-                        [ngModel]="u.role"
+                      <mathe-search-select
+                        [options]="roleOptions"
+                        [ngModel]="u.role ?? 'waiter'"
                         (ngModelChange)="updateUser(u, { role: $event })"
-                      >
-                        <option value="waiter">Waiter</option>
-                        <option value="chef">Chef</option>
-                      </select>
+                        placeholder="Role"
+                      />
                     </div>
                     <div>
                       <label class="ui-label" [attr.for]="'status-' + u.id"
                         >Status</label
                       >
-                      <select
-                        class="ui-input !py-2"
-                        [attr.id]="'status-' + u.id"
+                      <mathe-search-select
+                        [options]="statusOptions"
                         [ngModel]="u.status"
                         (ngModelChange)="updateUser(u, { status: $event })"
-                      >
-                        <option value="hired">Hired</option>
-                        <option value="suspended">Suspended</option>
-                        <option value="fired">Fired</option>
-                      </select>
+                        placeholder="Status"
+                      />
                     </div>
                   </div>
                   <div class="mt-3 flex items-center justify-between gap-3">
@@ -198,6 +197,12 @@ interface ManagedUser {
                 </div>
               }
             </div>
+            <mathe-pagination
+              [page]="userPage()"
+              [total]="users().length"
+              [pageSize]="userPageSize"
+              (pageChange)="userPage.set($event)"
+            />
           }
           <p class="mt-3 text-[11px] text-[hsl(var(--muted-foreground))]">
             "Delete" marks a user as fired (soft delete).
@@ -217,12 +222,45 @@ interface ManagedUser {
             />
           </div>
           <div>
-            <label class="ui-label" for="br-logo">Logo URL (optional)</label>
+            <label class="ui-label" for="br-logo">Logo</label>
+            <div class="flex items-center gap-3">
+              <div
+                class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-[hsl(var(--muted))]"
+              >
+                @if (brand.logoUrl) {
+                  <img
+                    [src]="brand.logoUrl"
+                    alt="Brand logo preview"
+                    class="h-full w-full object-cover"
+                  />
+                } @else {
+                  <span class="text-xs font-bold">{{ logoInitials() }}</span>
+                }
+              </div>
+              <div class="flex-1">
+                <input
+                  id="br-logo"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                  class="block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-[hsl(var(--primary))] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[hsl(var(--primary-foreground))]"
+                  (change)="uploadLogo($event)"
+                />
+                <p class="mt-1 text-[11px] text-[hsl(var(--muted-foreground))]">
+                  PNG, JPG, WEBP, GIF or SVG up to 5 MB.
+                </p>
+              </div>
+            </div>
+            @if (uploadingLogo()) {
+              <p class="mt-2 text-xs text-[hsl(var(--muted-foreground))]">
+                Uploading logo…
+              </p>
+            }
             <input
-              id="br-logo"
-              class="ui-input"
-              [(ngModel)]="brand.logoUrl"
-              placeholder="https://..."
+              class="ui-input mt-2"
+              [ngModel]="brand.logoUrl"
+              (ngModelChange)="brand.logoUrl = $event"
+              placeholder="Or paste an image URL (https://...)"
+              aria-label="Logo URL"
             />
           </div>
           <div class="grid grid-cols-1 gap-3">
@@ -344,19 +382,21 @@ interface ManagedUser {
             />
           </div>
           <div>
-            <label class="ui-label" for="api-url">User management API</label>
+            <label class="ui-label" for="api-url"
+              >User management function</label
+            >
             <input
               id="api-url"
               class="ui-input"
-              [value]="env.apiBaseUrl"
+              [value]="env.functionsUrl + '/admin-users'"
               readonly
             />
           </div>
           <div
             class="rounded-xl bg-[hsl(var(--muted))] p-3 text-xs text-[hsl(var(--muted-foreground))]"
           >
-            The secret/service key is kept server-side in the FastAPI backend
-            (<code>api/.env</code>) and is never exposed to the browser.
+            The service-role key stays server-side in Supabase Edge Function
+            secrets and is never exposed to the browser.
           </div>
         </div>
 
@@ -390,9 +430,20 @@ interface ManagedUser {
 export class SettingsComponent {
   private readonly auth = inject(AuthService);
   private readonly notify = inject(NotifyService);
+  private readonly storage = inject(StorageService);
   readonly theme = inject(ThemeService);
   readonly data = inject(DataService);
   readonly env = environment;
+
+  readonly roleOptions = [
+    { value: 'waiter', label: 'Waiter' },
+    { value: 'chef', label: 'Chef' },
+  ];
+  readonly statusOptions = [
+    { value: 'hired', label: 'Hired' },
+    { value: 'suspended', label: 'Suspended' },
+    { value: 'fired', label: 'Fired' },
+  ];
 
   readonly tabs = ['Team', 'Brand', 'Connections'] as const;
   tab: (typeof this.tabs)[number] = 'Team';
@@ -403,6 +454,13 @@ export class SettingsComponent {
   readonly teamLoading = signal(false);
   readonly teamError = signal('');
   readonly users = signal<ManagedUser[]>([]);
+  readonly uploadingLogo = signal(false);
+  readonly userPage = signal(1);
+  readonly userPageSize = 6;
+  readonly pagedUsers = computed(() => {
+    const start = (this.userPage() - 1) * this.userPageSize;
+    return this.users().slice(start, start + this.userPageSize);
+  });
 
   brand = { ...this.theme.current };
 
@@ -415,12 +473,13 @@ export class SettingsComponent {
     try {
       const res = await this.auth.apiFetch<{ users: ManagedUser[] }>('/users');
       this.users.set(res.users || []);
+      this.userPage.set(1);
     } catch (e: unknown) {
       // API may not be running; show message but don't break page
       this.teamError.set(
         e instanceof Error
           ? e.message
-          : 'Could not load users. Is the admin API running?'
+          : 'Could not load users. Check the admin-users function.'
       );
     }
   }
@@ -481,14 +540,49 @@ export class SettingsComponent {
     }
   }
 
-  saveBrand() {
-    this.theme.save({ ...this.brand });
+  setInviteRole(value: string) {
+    if (value === 'waiter' || value === 'chef') this.inviteRole = value;
+  }
+
+  async uploadLogo(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.uploadingLogo.set(true);
+    try {
+      this.brand.logoUrl = await this.storage.upload('branding', file, 'logo');
+      this.notify.success('Logo uploaded. Save brand to apply it.');
+    } catch (e: unknown) {
+      this.notify.error(e instanceof Error ? e.message : 'Logo upload failed.');
+    } finally {
+      this.uploadingLogo.set(false);
+      input.value = '';
+    }
+  }
+
+  logoInitials(): string {
+    return (
+      (this.brand.brandName || 'KM')
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0])
+        .join('') || 'KM'
+    ).toUpperCase();
+  }
+
+  async saveBrand() {
+    if (this.brand.logoUrl && !isSafeImageUrl(this.brand.logoUrl)) {
+      this.notify.error('Logo must be an http(s) image URL or an upload.');
+      return;
+    }
+    await this.theme.save({ ...this.brand });
     this.notify.success('Brand settings saved.');
   }
 
-  resetBrand() {
+  async resetBrand() {
     this.brand = { ...DEFAULT_BRAND };
-    this.theme.reset();
+    await this.theme.reset();
     this.notify.info('Default theme restored.');
   }
 }

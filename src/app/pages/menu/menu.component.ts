@@ -8,13 +8,22 @@ import {
   AuthService,
   DataService,
   NotifyService,
+  StorageService,
   ThemeService,
 } from '../../services';
+import { PaginationComponent } from '../../ui/pagination.component';
+import { SearchSelectComponent } from '../../ui/search-select.component';
 
 @Component({
   selector: 'mathe-menu',
   standalone: true,
-  imports: [FormsModule, CurrencyPipe, RouterLink],
+  imports: [
+    FormsModule,
+    CurrencyPipe,
+    RouterLink,
+    PaginationComponent,
+    SearchSelectComponent,
+  ],
   template: `
     <div class="space-y-4">
       <div class="flex items-start justify-between gap-3">
@@ -45,8 +54,11 @@ import {
       <div class="ui-card p-4 space-y-4">
         <div class="text-sm font-semibold">Customer QR menu</div>
         <div class="flex gap-4 items-start">
-          <div
-            class="grid h-36 w-36 shrink-0 place-items-center rounded-2xl border bg-white p-2"
+          <button
+            type="button"
+            class="grid h-36 w-36 shrink-0 place-items-center rounded-2xl border bg-white p-2 transition-transform hover:scale-[1.02]"
+            (click)="showQr.set(true)"
+            aria-label="Enlarge QR code"
           >
             @if (qrDataUrl()) {
               <img
@@ -59,7 +71,7 @@ import {
                 >Generating…</span
               >
             }
-          </div>
+          </button>
           <div class="min-w-0 flex-1 space-y-3">
             <div>
               <label class="ui-label" for="menu-url">Menu URL</label>
@@ -71,6 +83,13 @@ import {
               />
             </div>
             <div class="flex flex-wrap gap-2">
+              <button
+                class="ui-btn-secondary !px-3 !py-2 text-xs"
+                type="button"
+                (click)="showQr.set(true)"
+              >
+                Enlarge QR
+              </button>
               <button
                 class="ui-btn-secondary !px-3 !py-2 text-xs"
                 type="button"
@@ -116,6 +135,44 @@ import {
               placeholder="Short description"
             ></textarea>
           </div>
+          <div>
+            <label class="ui-label" for="menu-image">Food image</label>
+            <div class="flex items-center gap-3">
+              <div
+                class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-[hsl(var(--muted))]"
+              >
+                @if (form.imageUrl) {
+                  <img
+                    [src]="form.imageUrl"
+                    alt="Food preview"
+                    class="h-full w-full object-cover"
+                  />
+                } @else {
+                  <span class="text-[10px] text-[hsl(var(--muted-foreground))]"
+                    >No image</span
+                  >
+                }
+              </div>
+              <div class="flex-1">
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  id="menu-image"
+                  class="block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-[hsl(var(--primary))] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[hsl(var(--primary-foreground))]"
+                  (change)="uploadImage($event)"
+                />
+                <p class="mt-1 text-[11px] text-[hsl(var(--muted-foreground))]">
+                  Optional. PNG, JPG, WEBP or GIF up to 5 MB.
+                </p>
+              </div>
+            </div>
+            @if (uploadingImage()) {
+              <p class="mt-2 text-xs text-[hsl(var(--muted-foreground))]">
+                Uploading image…
+              </p>
+            }
+          </div>
+
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="ui-label" for="menu-cat">Category</label>
@@ -149,14 +206,12 @@ import {
             </div>
             <div>
               <label class="ui-label" for="menu-avail">Availability</label>
-              <select
-                id="menu-avail"
-                class="ui-input"
-                [(ngModel)]="form.available"
-              >
-                <option [ngValue]="true">Available</option>
-                <option [ngValue]="false">Hidden</option>
-              </select>
+              <mathe-search-select
+                [options]="availabilityOptions"
+                [ngModel]="form.available ? 'true' : 'false'"
+                (ngModelChange)="form.available = $event === 'true'"
+                placeholder="Availability"
+              />
             </div>
           </div>
           @if (error()) {
@@ -195,23 +250,32 @@ import {
             No menu items yet.
           </div>
         } @else {
-          @for (m of data.menu(); track m.id) {
+          @for (m of pagedMenu(); track m.id) {
             <div class="ui-card p-4">
               <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <div class="font-semibold">{{ m.name }}</div>
-                  <div
-                    class="mt-0.5 text-xs text-[hsl(var(--muted-foreground))]"
-                  >
-                    {{ m.category }} · {{ m.chefName || 'Unassigned' }}
-                  </div>
-                  @if (m.description) {
-                    <div
-                      class="mt-2 text-sm text-[hsl(var(--muted-foreground))]"
-                    >
-                      {{ m.description }}
-                    </div>
+                <div class="flex min-w-0 items-start gap-3">
+                  @if (m.imageUrl) {
+                    <img
+                      [src]="m.imageUrl"
+                      [alt]="m.name"
+                      class="h-14 w-14 shrink-0 rounded-xl object-cover"
+                    />
                   }
+                  <div class="min-w-0">
+                    <div class="font-semibold">{{ m.name }}</div>
+                    <div
+                      class="mt-0.5 text-xs text-[hsl(var(--muted-foreground))]"
+                    >
+                      {{ m.category }} · {{ m.chefName || 'Unassigned' }}
+                    </div>
+                    @if (m.description) {
+                      <div
+                        class="mt-2 text-sm text-[hsl(var(--muted-foreground))]"
+                      >
+                        {{ m.description }}
+                      </div>
+                    }
+                  </div>
                 </div>
                 <div class="text-right">
                   <div class="font-semibold">
@@ -251,8 +315,63 @@ import {
               }
             </div>
           }
+          <mathe-pagination
+            [page]="page()"
+            [total]="data.menu().length"
+            [pageSize]="pageSize"
+            (pageChange)="page.set($event)"
+          />
         }
       </div>
+
+      @if (showQr()) {
+        <div
+          class="fixed inset-0 z-[70] grid place-items-center bg-black/60 p-4 backdrop-blur-sm"
+          (click)="showQr.set(false)"
+          (keyup.enter)="showQr.set(false)"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu QR code"
+        >
+          <div
+            class="w-full max-w-sm rounded-3xl bg-white p-5 text-center text-[#1f2a1f]"
+            (click)="$event.stopPropagation()"
+            (keyup.enter)="showQr.set(false)"
+            tabindex="0"
+          >
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-bold">Scan to view menu</h2>
+              <button
+                type="button"
+                tabindex="0"
+                class="rounded-lg p-1.5 hover:bg-black/5"
+                (click)="showQr.set(false)"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+            <div class="mt-4 rounded-2xl border bg-white p-3">
+              @if (qrDataUrl()) {
+                <img
+                  [src]="qrDataUrl()"
+                  alt="Menu QR code"
+                  class="mx-auto h-auto w-full max-w-[18rem]"
+                />
+              }
+            </div>
+            <p class="mt-3 text-xs text-[#5c6b5c]">
+              {{ theme.current.brandName }} · {{ menuUrl }}
+            </p>
+            <a
+              class="ui-btn mt-4 w-full"
+              [href]="qrDataUrl() || null"
+              download="kwa-mathe-menu-qr.png"
+              >Download QR</a
+            >
+          </div>
+        </div>
+      }
     </div>
   `,
 })
@@ -261,11 +380,24 @@ export class MenuComponent {
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
   private readonly notify = inject(NotifyService);
+  private readonly storage = inject(StorageService);
 
   readonly qrDataUrl = signal('');
   readonly copied = signal(false);
   readonly editingId = signal<string | null>(null);
   readonly error = signal('');
+  readonly showQr = signal(false);
+  readonly uploadingImage = signal(false);
+  readonly page = signal(1);
+  readonly pageSize = 8;
+  readonly availabilityOptions = [
+    { value: 'true', label: 'Available' },
+    { value: 'false', label: 'Hidden' },
+  ];
+  readonly pagedMenu = computed(() => {
+    const start = (this.page() - 1) * this.pageSize;
+    return this.data.menu().slice(start, start + this.pageSize);
+  });
   readonly menuUrl = `${location.origin}/menu/print`;
   readonly canManage = computed(() => this.auth.isOwner());
 
@@ -320,6 +452,7 @@ export class MenuComponent {
       price: Number(this.form.price),
       available: Boolean(this.form.available),
       chefName: this.form.chefName || 'Unassigned',
+      imageUrl: this.form.imageUrl || '',
     };
     const editing = this.editingId();
     if (editing) {
@@ -342,12 +475,35 @@ export class MenuComponent {
       price: item.price,
       available: item.available,
       chefName: item.chefName,
+      imageUrl: item.imageUrl || '',
     };
   }
   cancelEdit() {
     this.editingId.set(null);
     this.form = this.emptyForm();
   }
+  async uploadImage(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.uploadingImage.set(true);
+    try {
+      this.form.imageUrl = await this.storage.upload(
+        'menu-images',
+        file,
+        this.form.category || 'food'
+      );
+      this.notify.success('Image uploaded.');
+    } catch (e: unknown) {
+      this.notify.error(
+        e instanceof Error ? e.message : 'Image upload failed.'
+      );
+    } finally {
+      this.uploadingImage.set(false);
+      input.value = '';
+    }
+  }
+
   async toggle(id: string) {
     await this.data.toggleAvailability(id);
   }
@@ -365,6 +521,7 @@ export class MenuComponent {
       price: 0,
       available: true,
       chefName: '',
+      imageUrl: '',
     };
   }
 }

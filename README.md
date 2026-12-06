@@ -1,27 +1,99 @@
 # KwaMathe
 
-This project was generated with [Angular CLI](https://github.com/angular/angular-cli) version 18.2.8.
+Restaurant operations PWA built with Angular 20, Supabase, and Tailwind CSS. It
+covers menu and QR publishing, waiter orders, kitchen tickets, split payments
+and receipts, feedback, staff administration, and owner analytics.
 
-## Development server
+## Stack
 
-Run `ng serve` for a dev server. Navigate to `http://localhost:4200/`. The application will automatically reload if you change any of the source files.
+- Angular 20 (standalone components, signals)
+- Supabase (Postgres, Auth, Storage, Edge Functions)
+- Tailwind CSS 3 + spartan/ui theme preset
+- `@lucide/angular` icons, `ngx-echarts` charts
+- Service worker for offline-first caching
 
-## Code scaffolding
+## Requirements
 
-Run `ng generate component component-name` to generate a new component. You can also use `ng generate directive|pipe|service|class|guard|interface|enum|module`.
+- Bun (or npm)
+- Supabase CLI (for schema and function deploys)
 
-## Build
+## Local development
 
-Run `ng build` to build the project. The build artifacts will be stored in the `dist/` directory.
+```bash
+bun install
+bun start
+```
 
-## Running unit tests
+Open `http://localhost:4200`.
 
-Run `ng test` to execute the unit tests via [Karma](https://karma-runner.github.io).
+## Environment
 
-## Running end-to-end tests
+Supabase connection values live in `src/environments/environment.ts` and
+`src/environments/environment.production.ts`:
 
-Run `ng e2e` to execute the end-to-end tests via a platform of your choice. To use this command, you need to first add a package that implements end-to-end testing capabilities.
+```ts
+export const environment = {
+  production: false,
+  supabaseUrl: 'https://<project-ref>.supabase.co',
+  supabasePublishableKey: 'sb_publishable_...',
+  functionsUrl: 'https://<project-ref>.supabase.co/functions/v1',
+};
+```
 
-## Further help
+Only the publishable/anon key belongs in the browser bundle. The service-role
+key is stored in Supabase Edge Function secrets.
 
-To get more help on the Angular CLI use `ng help` or go check out the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+## Database and storage
+
+Apply the schema to a Supabase project:
+
+```bash
+supabase db query --remote=<project-ref> --yes -f supabase/schema.sql
+```
+
+This creates `menu_items`, `orders`, `payments`, `feedback`, `settings`, RLS
+policies, and the public `branding` and `menu-images` storage buckets.
+
+## Edge functions
+
+`supabase/functions/admin-users` handles owner-only staff listing, invites,
+role/status updates, and soft deletes. Deploy it with:
+
+```bash
+supabase functions deploy admin-users --project-ref <project-ref>
+```
+
+Set these function secrets:
+
+```bash
+supabase secrets set \
+  APP_URL=https://your-app.example \
+  ALLOWED_ORIGINS=https://your-app.example
+```
+
+`SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` are provided
+automatically by Supabase at runtime.
+
+## Roles
+
+- **Owner** — full access, staff management, settings, feedback, analytics.
+- **Waiter** — orders, payments, menu/QR view.
+- **Chef** — kitchen queue and menu view.
+
+Owners are users without an `app_metadata.role`; staff receive `waiter` or
+`chef` when invited.
+
+## Scripts
+
+```bash
+bun start         # dev server
+bun run build     # production build
+bun run lint      # ESLint
+bun run format    # Prettier check
+bun run format:write
+```
+
+## PWA
+
+The app registers a service worker (`ngsw-config.json`) and prompts users to
+install it on supported browsers. The prompt can be dismissed for a week.

@@ -80,17 +80,21 @@ export class AuthService {
 
   async apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     const token = this.accessToken;
+    if (!token) throw new Error('You need to sign in again.');
+
     const headers = new Headers(init.headers || {});
     headers.set('Content-Type', 'application/json');
-    if (token) headers.set('Authorization', `Bearer ${token}`);
-    const res = await fetch(`${environment.apiBaseUrl}${path}`, {
+    headers.set('Authorization', `Bearer ${token}`);
+    headers.set('apikey', environment.supabasePublishableKey);
+
+    const res = await fetch(`${environment.functionsUrl}/admin-users${path}`, {
       ...init,
       headers,
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const msg =
-        (data && (data.detail || data.message)) ||
+        (data && (data.message || data.detail)) ||
         `Request failed (${res.status})`;
       throw new Error(msg);
     }

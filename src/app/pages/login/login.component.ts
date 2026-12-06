@@ -3,16 +3,20 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { AuthService, ThemeService } from '../../services';
+import { ThemeToggleComponent } from '../../ui/theme-toggle.component';
 
 @Component({
   selector: 'mathe-login',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, ThemeToggleComponent],
   template: `
     <div class="min-h-screen bg-[hsl(var(--background))] px-4 py-8">
       <div
         class="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col justify-center"
       >
+        <div class="mb-2 flex justify-end">
+          <mathe-theme-toggle />
+        </div>
         <div class="mb-8 text-center">
           <div
             class="mx-auto mb-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-3xl text-lg font-bold"

@@ -5,11 +5,19 @@ import { Router } from '@angular/router';
 
 import type { OrderItem } from '../../../common';
 import { AuthService, DataService, NotifyService } from '../../services';
+import { PaginationComponent } from '../../ui/pagination.component';
+import { SearchSelectComponent } from '../../ui/search-select.component';
 
 @Component({
   selector: 'mathe-orders',
   standalone: true,
-  imports: [FormsModule, CurrencyPipe, DatePipe],
+  imports: [
+    FormsModule,
+    CurrencyPipe,
+    DatePipe,
+    PaginationComponent,
+    SearchSelectComponent,
+  ],
   template: `
     <div class="space-y-4">
       <div>
@@ -92,19 +100,15 @@ import { AuthService, DataService, NotifyService } from '../../services';
         <div class="border-t pt-3">
           <label class="ui-label" for="ord-item">Add menu item</label>
           <div class="flex gap-2">
-            <select
-              id="ord-item"
-              class="ui-input flex-1"
-              [(ngModel)]="selectedMenuId"
-            >
-              <option value="">Select available item</option>
-              @for (m of data.availableMenu(); track m.id) {
-                <option [value]="m.id">
-                  {{ m.name }} ·
-                  {{ m.price | currency: 'KES ' : 'symbol' : '1.0-0' }}
-                </option>
-              }
-            </select>
+            <div class="min-w-0 flex-1">
+              <mathe-search-select
+                [options]="menuOptions()"
+                [ngModel]="selectedMenuId"
+                (ngModelChange)="selectedMenuId = $event"
+                placeholder="Select available item"
+                searchPlaceholder="Search the menu…"
+              />
+            </div>
             <input
               class="ui-input !w-20"
               type="number"
@@ -252,14 +256,24 @@ import { AuthService, DataService, NotifyService } from '../../services';
       </div>
 
       <div class="ui-card p-4">
-        <div class="mb-3 text-sm font-semibold">Recent orders</div>
-        @if (data.orders().length === 0) {
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <div class="text-sm font-semibold">Recent orders</div>
+          <div class="w-40">
+            <mathe-search-select
+              [options]="statusOptions"
+              [ngModel]="statusFilter()"
+              (ngModelChange)="statusFilter.set($event); recentPage.set(1)"
+              placeholder="All statuses"
+            />
+          </div>
+        </div>
+        @if (filteredOrders().length === 0) {
           <p class="text-sm text-[hsl(var(--muted-foreground))]">
             No orders yet.
           </p>
         } @else {
           <div class="space-y-3">
-            @for (o of data.orders().slice(0, 10); track o.id) {
+            @for (o of pagedRecent(); track o.id) {
               <div
                 class="flex items-center justify-between gap-3 border-b pb-3 last:border-0 last:pb-0"
               >
@@ -285,6 +299,12 @@ import { AuthService, DataService, NotifyService } from '../../services';
               </div>
             }
           </div>
+          <mathe-pagination
+            [page]="recentPage()"
+            [total]="filteredOrders().length"
+            [pageSize]="recentPageSize"
+            (pageChange)="recentPage.set($event)"
+          />
         }
       </div>
     </div>
@@ -307,6 +327,35 @@ export class OrdersComponent {
   readonly error = signal('');
   readonly saving = signal(false);
   readonly draftItems = signal<OrderItem[]>([]);
+  readonly statusFilter = signal('all');
+  readonly recentPage = signal(1);
+  readonly recentPageSize = 8;
+  readonly statusOptions = [
+    { value: 'all', label: 'All statuses' },
+    { value: 'pending', label: 'Pending' },
+    { value: 'preparing', label: 'Preparing' },
+    { value: 'ready', label: 'Ready' },
+    { value: 'served', label: 'Served' },
+    { value: 'completed', label: 'Completed' },
+    { value: 'cancelled', label: 'Cancelled' },
+  ];
+  readonly menuOptions = computed(() =>
+    this.data.availableMenu().map((m) => ({
+      value: m.id,
+      label: m.name,
+      hint: `${m.category} · KES ${m.price.toLocaleString()}`,
+    }))
+  );
+  readonly filteredOrders = computed(() => {
+    const filter = this.statusFilter();
+    return filter === 'all'
+      ? this.data.orders()
+      : this.data.orders().filter((o) => o.status === filter);
+  });
+  readonly pagedRecent = computed(() => {
+    const start = (this.recentPage() - 1) * this.recentPageSize;
+    return this.filteredOrders().slice(start, start + this.recentPageSize);
+  });
 
   readonly draftTotal = computed(() =>
     this.draftItems().reduce((s, i) => s + i.price * i.quantity, 0)

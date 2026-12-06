@@ -29,4 +29,8 @@ export class NotifyService {
   dismiss(id: string) {
     this.notices.update((n) => n.filter((x) => x.id !== id));
   }
+
+  clear() {
+    this.notices.set([]);
+  }
 }

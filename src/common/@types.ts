@@ -20,6 +20,7 @@ export interface MenuItem {
   price: number;
   available: boolean;
   chefName: string;
+  imageUrl?: string;
 }
 
 export interface OrderItem {
