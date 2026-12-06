@@ -3,13 +3,13 @@ import { FormsModule } from '@angular/forms';
 
 import { environment } from '../../../environments/environment';
 import {
-  AuthService,
-  DataService,
-  DEFAULT_BRAND,
-  isSafeImageUrl,
-  NotifyService,
-  StorageService,
-  ThemeService,
+    AuthService,
+    DataService,
+    DEFAULT_BRAND,
+    isSafeImageUrl,
+    NotifyService,
+    StorageService,
+    ThemeService,
 } from '../../services';
 import { PaginationComponent } from '../../ui/pagination.component';
 import { SearchSelectComponent } from '../../ui/search-select.component';
@@ -465,6 +465,7 @@ export class SettingsComponent {
   brand = { ...this.theme.current };
 
   constructor() {
+    void this.auth.fetchUser();
     void this.loadUsers();
   }
 

@@ -80,11 +80,12 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
         </div>
         <div>
           <label class="ui-label" for="ord-waiter">Waiter</label>
-          <input
-            id="ord-waiter"
-            class="ui-input"
-            [(ngModel)]="waiterName"
-            placeholder="Waiter name"
+          <mathe-search-select
+            [options]="waiterOptions()"
+            [ngModel]="waiterName"
+            (ngModelChange)="waiterName = $event"
+            placeholder="Select waiter"
+            searchPlaceholder="Search waiters…"
           />
         </div>
         <div>
@@ -117,7 +118,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
               aria-label="Quantity"
             />
             <button class="ui-btn-secondary" type="button" (click)="addItem()">
-              Add
+              Add To Order
             </button>
           </div>
         </div>
@@ -321,6 +322,9 @@ export class OrdersComponent {
   customerPhone = '';
   partySize = 1;
   waiterName = this.auth.displayName();
+  readonly waiterOptions = signal([
+    { value: this.waiterName, label: this.waiterName },
+  ]);
   notes = '';
   selectedMenuId = '';
   selectedQty = 1;
@@ -365,6 +369,46 @@ export class OrdersComponent {
       .orders()
       .filter((o) => !['completed', 'cancelled'].includes(o.status))
   );
+
+  constructor() {
+    void this.auth.fetchUser();
+    void this.loadWaiters();
+  }
+
+  private async loadWaiters() {
+    try {
+      const { users } = await this.auth.apiFetch<{
+        users: {
+          name: string;
+          email: string;
+          role: 'waiter' | 'chef' | null;
+          status: 'hired' | 'suspended' | 'fired';
+          on_leave: boolean;
+        }[];
+      }>('/users');
+      const waiters = users
+        .filter(
+          (user) =>
+            user.role === 'waiter' && user.status === 'hired' && !user.on_leave
+        )
+        .map((user) => ({
+          value: user.name || user.email,
+          label: user.name || user.email,
+          ...(user.name ? { hint: user.email } : {}),
+        }));
+      this.waiterOptions.set([
+        ...new Map(
+          [{ value: this.waiterName, label: this.waiterName }, ...waiters].map(
+            (option) => [option.value, option]
+          )
+        ).values(),
+      ]);
+    } catch (e: unknown) {
+      this.notify.error(
+        e instanceof Error ? e.message : 'Could not load waiters.'
+      );
+    }
+  }
 
   addItem() {
     const menu = this.data.menu().find((m) => m.id === this.selectedMenuId);

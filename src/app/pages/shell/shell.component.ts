@@ -416,6 +416,7 @@ export class ShellComponent {
 
   constructor() {
     void this.data.refreshAll();
+    void this.auth.fetchUser();
   }
 
   initials(): string {

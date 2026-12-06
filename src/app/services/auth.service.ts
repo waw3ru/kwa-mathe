@@ -47,6 +47,12 @@ export class AuthService {
     });
   }
 
+  async fetchUser() {
+    const { data } = await this.supa.client.auth.getUser();
+    this.user.set(data?.user ?? null);
+    this.ready.set(true);
+  }
+
   async signIn(email: string, password: string) {
     const { error } = await this.supa.client.auth.signInWithPassword({
       email,
