@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
@@ -20,12 +21,12 @@ import { ThemeToggleComponent } from '../../ui/theme-toggle.component';
         <div class="mb-8 text-center">
           <div
             class="mx-auto mb-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-3xl text-lg font-bold"
-            [style.background]="theme.current.primaryColor"
+            [style.background]="brand().primaryColor"
             style="color:#f6f3ea"
           >
-            @if (theme.current.logoUrl) {
+            @if (brand().logoUrl) {
               <img
-                [src]="theme.current.logoUrl"
+                [src]="brand().logoUrl"
                 alt="logo"
                 class="h-full w-full object-cover"
               />
@@ -41,7 +42,7 @@ import { ThemeToggleComponent } from '../../ui/theme-toggle.component';
           </h1>
           <p class="mt-2 text-sm text-[hsl(var(--muted-foreground))]">
             Manage orders, kitchen, and service for
-            {{ theme.current.brandName || 'Kwa Mathe' }}.
+            {{ brand().brandName || 'Kwa Mathe' }}.
           </p>
         </div>
 
@@ -99,6 +100,9 @@ export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   readonly theme = inject(ThemeService);
+  readonly brand = toSignal(this.theme.settings$, {
+    initialValue: this.theme.current,
+  });
 
   email = '';
   password = '';
@@ -114,7 +118,7 @@ export class LoginComponent {
     this.loading.set(true);
     try {
       await this.auth.signIn(this.email.trim(), this.password);
-      if (this.auth.mustSetPassword()) {
+      if (this.auth.mustSetPassword) {
         await this.router.navigateByUrl('/set-password');
       } else {
         await this.router.navigateByUrl('/home');

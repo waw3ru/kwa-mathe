@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 
 import { DataService, NotifyService } from '../../services';
@@ -164,6 +165,12 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
 export class FeedbackComponent {
   readonly data = inject(DataService);
   private readonly notify = inject(NotifyService);
+  readonly orders = toSignal(this.data.orders$, {
+    initialValue: this.data.orders,
+  });
+  readonly feedbackList = toSignal(this.data.feedback$, {
+    initialValue: this.data.feedback,
+  });
   readonly ratings = [5, 4, 3, 2, 1];
   readonly ratingOptions = this.ratings.map((n) => ({
     value: String(n),
@@ -185,7 +192,7 @@ export class FeedbackComponent {
   readonly feedbackPageSize = 6;
 
   readonly eligibleOrders = computed(() =>
-    this.data.orders().filter((o) => ['served', 'completed'].includes(o.status))
+    this.orders().filter((o) => ['served', 'completed'].includes(o.status))
   );
   readonly orderOptions = computed(() =>
     this.eligibleOrders().map((o) => ({
@@ -197,15 +204,15 @@ export class FeedbackComponent {
   readonly filteredFeedback = computed(() => {
     const filter = this.ratingFilter();
     return filter === 'all'
-      ? this.data.feedback()
-      : this.data.feedback().filter((f) => String(f.foodRating) === filter);
+      ? this.feedbackList()
+      : this.feedbackList().filter((f) => String(f.foodRating) === filter);
   });
   readonly pagedFeedback = computed(() => {
     const start = (this.feedbackPage() - 1) * this.feedbackPageSize;
     return this.filteredFeedback().slice(start, start + this.feedbackPageSize);
   });
   selectedOrder() {
-    return this.data.orders().find((o) => o.id === this.orderId);
+    return this.orders().find((o) => o.id === this.orderId);
   }
   onOrderChange() {
     this.error.set('');
@@ -241,13 +248,13 @@ export class FeedbackComponent {
   }
 
   avgFood(): string {
-    const f = this.data.feedback();
+    const f = this.feedbackList();
     return (
       f.length ? f.reduce((s, x) => s + x.foodRating, 0) / f.length : 0
     ).toFixed(1);
   }
   avgService(): string {
-    const f = this.data.feedback();
+    const f = this.feedbackList();
     return (
       f.length ? f.reduce((s, x) => s + x.serviceRating, 0) / f.length : 0
     ).toFixed(1);

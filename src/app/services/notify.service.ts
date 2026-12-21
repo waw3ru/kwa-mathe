@@ -1,4 +1,6 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable } from '@angular/core';
+import type { Observable } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 
 export interface Notice {
   id: string;
@@ -8,11 +10,19 @@ export interface Notice {
 
 @Injectable({ providedIn: 'root' })
 export class NotifyService {
-  readonly notices = signal<Notice[]>([]);
+  private readonly noticesSubject = new BehaviorSubject<Notice[]>([]);
+  readonly notices$: Observable<Notice[]> = this.noticesSubject.asObservable();
+
+  get notices(): Notice[] {
+    return this.noticesSubject.value;
+  }
 
   show(message: string, type: Notice['type'] = 'info') {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    this.notices.update((n) => [...n, { id, type, message }]);
+    this.noticesSubject.next([
+      ...this.noticesSubject.value,
+      { id, type, message },
+    ]);
     setTimeout(() => this.dismiss(id), 3500);
   }
 
@@ -27,10 +37,12 @@ export class NotifyService {
   }
 
   dismiss(id: string) {
-    this.notices.update((n) => n.filter((x) => x.id !== id));
+    this.noticesSubject.next(
+      this.noticesSubject.value.filter((x) => x.id !== id)
+    );
   }
 
   clear() {
-    this.notices.set([]);
+    this.noticesSubject.next([]);
   }
 }

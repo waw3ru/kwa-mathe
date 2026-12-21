@@ -1,4 +1,6 @@
-import { Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import type { OnDestroy, OnInit } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { LucideDownload, LucideMonitorDown, LucideX } from '@lucide/angular';
 
 import { ThemeService } from '../services/theme.service';
@@ -29,12 +31,12 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
           <div class="flex items-start gap-3">
             <div
               class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl"
-              [style.background]="theme.current.primaryColor"
+              [style.background]="brand().primaryColor"
               style="color:#f6f3ea"
             >
-              @if (theme.current.logoUrl) {
+              @if (brand().logoUrl) {
                 <img
-                  [src]="theme.current.logoUrl"
+                  [src]="brand().logoUrl"
                   alt=""
                   class="h-full w-full object-cover"
                 />
@@ -45,7 +47,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
             <div class="min-w-0 flex-1">
               <div class="flex items-start justify-between gap-2">
                 <h2 id="install-title" class="text-sm font-bold">
-                  Install {{ theme.current.brandName }}
+                  Install {{ brand().brandName }}
                 </h2>
                 <button
                   type="button"
@@ -98,6 +100,9 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 })
 export class InstallPromptComponent implements OnInit, OnDestroy {
   readonly theme = inject(ThemeService);
+  readonly brand = toSignal(this.theme.settings$, {
+    initialValue: this.theme.current,
+  });
   readonly visible = signal(false);
   readonly canInstall = signal(false);
   readonly iosInstructions = signal(false);

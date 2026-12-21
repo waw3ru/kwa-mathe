@@ -1,5 +1,6 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
@@ -317,11 +318,19 @@ export class OrdersComponent {
   private readonly router = inject(Router);
   private readonly notify = inject(NotifyService);
 
+  readonly orders = toSignal(this.data.orders$, {
+    initialValue: this.data.orders,
+  });
+  readonly menu = toSignal(this.data.menu$, { initialValue: this.data.menu });
+  readonly availableMenu = toSignal(this.data.availableMenu$, {
+    initialValue: this.data.availableMenu,
+  });
+
   tableNumber = '';
   customerName = '';
   customerPhone = '';
   partySize = 1;
-  waiterName = this.auth.displayName();
+  waiterName = this.auth.displayName;
   readonly waiterOptions = signal([
     { value: this.waiterName, label: this.waiterName },
   ]);
@@ -344,7 +353,7 @@ export class OrdersComponent {
     { value: 'cancelled', label: 'Cancelled' },
   ];
   readonly menuOptions = computed(() =>
-    this.data.availableMenu().map((m) => ({
+    this.availableMenu().map((m) => ({
       value: m.id,
       label: m.name,
       hint: `${m.category} · KES ${m.price.toLocaleString()}`,
@@ -353,8 +362,8 @@ export class OrdersComponent {
   readonly filteredOrders = computed(() => {
     const filter = this.statusFilter();
     return filter === 'all'
-      ? this.data.orders()
-      : this.data.orders().filter((o) => o.status === filter);
+      ? this.orders()
+      : this.orders().filter((o) => o.status === filter);
   });
   readonly pagedRecent = computed(() => {
     const start = (this.recentPage() - 1) * this.recentPageSize;
@@ -365,13 +374,10 @@ export class OrdersComponent {
     this.draftItems().reduce((s, i) => s + i.price * i.quantity, 0)
   );
   readonly activeOrders = computed(() =>
-    this.data
-      .orders()
-      .filter((o) => !['completed', 'cancelled'].includes(o.status))
+    this.orders().filter((o) => !['completed', 'cancelled'].includes(o.status))
   );
 
   constructor() {
-    void this.auth.fetchUser();
     void this.loadWaiters();
   }
 
@@ -411,7 +417,7 @@ export class OrdersComponent {
   }
 
   addItem() {
-    const menu = this.data.menu().find((m) => m.id === this.selectedMenuId);
+    const menu = this.menu().find((m) => m.id === this.selectedMenuId);
     if (!menu || this.selectedQty < 1) return;
     this.draftItems.update((items) => {
       const existing = items.find((i) => i.menuItemId === menu.id);
@@ -457,7 +463,7 @@ export class OrdersComponent {
         customerName: this.customerName.trim(),
         customerPhone: this.customerPhone.trim(),
         partySize: Math.max(1, Number(this.partySize) || 1),
-        waiterName: this.waiterName.trim() || this.auth.displayName(),
+        waiterName: this.waiterName.trim() || this.auth.displayName,
         notes: this.notes.trim(),
         items: this.draftItems(),
       });

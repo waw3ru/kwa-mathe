@@ -1,15 +1,16 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 
 import { environment } from '../../../environments/environment';
 import {
-    AuthService,
-    DataService,
-    DEFAULT_BRAND,
-    isSafeImageUrl,
-    NotifyService,
-    StorageService,
-    ThemeService,
+  AuthService,
+  DataService,
+  DEFAULT_BRAND,
+  isSafeImageUrl,
+  NotifyService,
+  StorageService,
+  ThemeService,
 } from '../../services';
 import { PaginationComponent } from '../../ui/pagination.component';
 import { SearchSelectComponent } from '../../ui/search-select.component';
@@ -412,14 +413,14 @@ interface ManagedUser {
             <span class="text-[hsl(var(--muted-foreground))]"
               >Pending sync items</span
             >
-            <span class="font-semibold">{{ data.pendingCount() }}</span>
+            <span class="font-semibold">{{ pendingCount() }}</span>
           </div>
           <div class="flex items-center justify-between gap-3 text-sm">
             <span class="text-[hsl(var(--muted-foreground))]">Connection</span>
             <span
               class="ui-badge"
-              [class]="data.online() ? 'completed' : 'pending'"
-              >{{ data.online() ? 'online' : 'offline' }}</span
+              [class]="online() ? 'completed' : 'pending'"
+              >{{ online() ? 'online' : 'offline' }}</span
             >
           </div>
         </div>
@@ -433,6 +434,12 @@ export class SettingsComponent {
   private readonly storage = inject(StorageService);
   readonly theme = inject(ThemeService);
   readonly data = inject(DataService);
+  readonly online = toSignal(this.data.online$, {
+    initialValue: this.data.online,
+  });
+  readonly pendingCount = toSignal(this.data.pendingCount$, {
+    initialValue: this.data.pendingCount,
+  });
   readonly env = environment;
 
   readonly roleOptions = [
@@ -465,7 +472,6 @@ export class SettingsComponent {
   brand = { ...this.theme.current };
 
   constructor() {
-    void this.auth.fetchUser();
     void this.loadUsers();
   }
 

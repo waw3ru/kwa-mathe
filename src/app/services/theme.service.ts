@@ -1,5 +1,7 @@
 import { DOCUMENT } from '@angular/common';
-import { inject, Injectable, signal } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
+import type { Observable } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 
 import { SupabaseService } from './supabase.service';
 
@@ -97,28 +99,42 @@ export function isSafeImageUrl(value: string): boolean {
 export class ThemeService {
   private readonly supa = inject(SupabaseService);
   private readonly document = inject(DOCUMENT);
-  readonly settings = signal<BrandSettings>({ ...DEFAULT_BRAND });
-  readonly mode = signal<ThemeMode>('light');
+  private readonly settingsSubject = new BehaviorSubject<BrandSettings>({
+    ...DEFAULT_BRAND,
+  });
+  private readonly modeSubject = new BehaviorSubject<ThemeMode>('light');
+
+  readonly settings$: Observable<BrandSettings> =
+    this.settingsSubject.asObservable();
+  readonly mode$: Observable<ThemeMode> = this.modeSubject.asObservable();
 
   constructor() {
     this.loadLocal();
     void this.loadRemote();
   }
 
+  get settings(): BrandSettings {
+    return this.settingsSubject.value;
+  }
+
   get current(): BrandSettings {
-    return this.settings();
+    return this.settingsSubject.value;
+  }
+
+  get mode(): ThemeMode {
+    return this.modeSubject.value;
   }
 
   get isDark(): boolean {
-    return this.mode() === 'dark';
+    return this.modeSubject.value === 'dark';
   }
 
   toggleMode() {
-    this.setMode(this.mode() === 'dark' ? 'light' : 'dark');
+    this.setMode(this.modeSubject.value === 'dark' ? 'light' : 'dark');
   }
 
   setMode(mode: ThemeMode) {
-    this.mode.set(mode);
+    this.modeSubject.next(mode);
     this.document.documentElement.classList.toggle('dark', mode === 'dark');
     localStorage.setItem(MODE_KEY, mode);
   }
@@ -173,7 +189,7 @@ export class ThemeService {
       ...settings,
       logoUrl: isSafeImageUrl(settings.logoUrl) ? settings.logoUrl : '',
     };
-    this.settings.set(safeSettings);
+    this.settingsSubject.next(safeSettings);
     const root = this.document.documentElement;
     const primaryHsl = hexToHsl(safeSettings.primaryColor);
     root.style.setProperty('--primary', primaryHsl);

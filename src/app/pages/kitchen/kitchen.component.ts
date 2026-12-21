@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 
 import type { Order, OrderStatus } from '../../../common';
@@ -157,6 +158,9 @@ import { DataService, NotifyService } from '../../services';
 export class KitchenComponent {
   readonly data = inject(DataService);
   private readonly notify = inject(NotifyService);
+  readonly orders = toSignal(this.data.orders$, {
+    initialValue: this.data.orders,
+  });
 
   readonly tabs: { value: OrderStatus | 'all'; label: string }[] = [
     { value: 'pending', label: 'Pending' },
@@ -167,9 +171,9 @@ export class KitchenComponent {
   activeTab: OrderStatus | 'all' = 'pending';
 
   readonly active = computed(() =>
-    this.data
-      .orders()
-      .filter((o) => ['pending', 'preparing', 'ready'].includes(o.status))
+    this.orders().filter((o) =>
+      ['pending', 'preparing', 'ready'].includes(o.status)
+    )
   );
   filtered(): Order[] {
     return this.activeTab === 'all'

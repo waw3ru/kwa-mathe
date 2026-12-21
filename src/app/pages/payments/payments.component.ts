@@ -1,5 +1,6 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 
@@ -198,7 +199,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
 
       <div class="space-y-3">
         <h2 class="text-sm font-semibold">Payments & reconciliation</h2>
-        @if (data.payments().length === 0) {
+        @if (payments().length === 0) {
           <div
             class="ui-card p-6 text-center text-sm text-[hsl(var(--muted-foreground))]"
           >
@@ -310,7 +311,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
           }
           <mathe-pagination
             [page]="page()"
-            [total]="data.payments().length"
+            [total]="payments().length"
             [pageSize]="pageSize"
             (pageChange)="page.set($event)"
           />
@@ -324,6 +325,13 @@ export class PaymentsComponent {
   readonly theme = inject(ThemeService);
   private readonly route = inject(ActivatedRoute);
   private readonly notify = inject(NotifyService);
+
+  readonly orders = toSignal(this.data.orders$, {
+    initialValue: this.data.orders,
+  });
+  readonly payments = toSignal(this.data.payments$, {
+    initialValue: this.data.payments,
+  });
 
   readonly page = signal(1);
   readonly pageSize = 5;
@@ -358,7 +366,7 @@ export class PaymentsComponent {
   }
 
   readonly payableOrders = computed(() =>
-    this.data.orders().filter((o) => o.status !== 'cancelled')
+    this.orders().filter((o) => o.status !== 'cancelled')
   );
   readonly orderOptions = computed(() =>
     this.payableOrders().map((o) => ({
@@ -369,10 +377,10 @@ export class PaymentsComponent {
   );
   readonly pagedPayments = computed(() => {
     const start = (this.page() - 1) * this.pageSize;
-    return this.data.payments().slice(start, start + this.pageSize);
+    return this.payments().slice(start, start + this.pageSize);
   });
   selectedOrder(): Order | undefined {
-    return this.data.orders().find((o) => o.id === this.selectedOrderId);
+    return this.orders().find((o) => o.id === this.selectedOrderId);
   }
   onOrderChange() {
     this.onModeChange();

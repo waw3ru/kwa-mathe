@@ -1,4 +1,7 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import type { OnDestroy } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
+import type { Observable } from 'rxjs';
+import { BehaviorSubject, map } from 'rxjs';
 
 import type {
   Feedback,
@@ -79,45 +82,118 @@ function isOnline() {
 }
 
 @Injectable({ providedIn: 'root' })
-export class DataService {
-  readonly menu = signal<MenuItem[]>([]);
-  readonly orders = signal<Order[]>([]);
-  readonly payments = signal<Payment[]>([]);
-  readonly feedback = signal<Feedback[]>([]);
-  readonly loading = signal(false);
-  readonly online = signal(isOnline());
-  readonly pendingCount = signal(0);
+export class DataService implements OnDestroy {
+  private readonly menuSubject = new BehaviorSubject<MenuItem[]>([]);
+  private readonly ordersSubject = new BehaviorSubject<Order[]>([]);
+  private readonly paymentsSubject = new BehaviorSubject<Payment[]>([]);
+  private readonly feedbackSubject = new BehaviorSubject<Feedback[]>([]);
+  private readonly loadingSubject = new BehaviorSubject<boolean>(false);
+  private readonly onlineSubject = new BehaviorSubject<boolean>(isOnline());
+  private readonly pendingCountSubject = new BehaviorSubject<number>(0);
+  private readonly waitersSubject = new BehaviorSubject<
+    { id: string; name: string; role: 'waiter' }[]
+  >([]);
+  private readonly chefsSubject = new BehaviorSubject<
+    { id: string; name: string; role: 'chef' }[]
+  >([]);
 
-  readonly availableMenu = computed(() =>
-    this.menu().filter((m) => m.available)
+  readonly menu$: Observable<MenuItem[]> = this.menuSubject.asObservable();
+  readonly availableMenu$: Observable<MenuItem[]> = this.menu$.pipe(
+    map((items) => items.filter((m) => m.available))
   );
-  readonly waiters = signal<{ id: string; name: string; role: 'waiter' }[]>([]); // populated from settings context if needed
-  readonly chefs = signal<{ id: string; name: string; role: 'chef' }[]>([]);
+  readonly orders$: Observable<Order[]> = this.ordersSubject.asObservable();
+  readonly payments$: Observable<Payment[]> =
+    this.paymentsSubject.asObservable();
+  readonly feedback$: Observable<Feedback[]> =
+    this.feedbackSubject.asObservable();
+  readonly loading$: Observable<boolean> = this.loadingSubject.asObservable();
+  readonly online$: Observable<boolean> = this.onlineSubject.asObservable();
+  readonly pendingCount$: Observable<number> =
+    this.pendingCountSubject.asObservable();
+  readonly waiters$: Observable<
+    { id: string; name: string; role: 'waiter' }[]
+  > = this.waitersSubject.asObservable();
+  readonly chefs$: Observable<{ id: string; name: string; role: 'chef' }[]> =
+    this.chefsSubject.asObservable();
 
   private readonly supa = inject(SupabaseService);
   private readonly notify = inject(NotifyService);
   private readonly auth = inject(AuthService);
 
+  private readonly onOnline = () => {
+    this.onlineSubject.next(true);
+    void this.flushQueue();
+  };
+
+  private readonly onOffline = () => {
+    this.onlineSubject.next(false);
+  };
+
   constructor() {
     this.loadCache();
-    this.pendingCount.set(this.readQueue().length);
+    this.pendingCountSubject.next(this.readQueue().length);
     if (typeof window !== 'undefined') {
-      window.addEventListener('online', () => {
-        this.online.set(true);
-        void this.flushQueue();
-      });
-      window.addEventListener('offline', () => this.online.set(false));
+      window.addEventListener('online', this.onOnline);
+      window.addEventListener('offline', this.onOffline);
     }
   }
 
+  ngOnDestroy() {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.onOnline);
+      window.removeEventListener('offline', this.onOffline);
+    }
+  }
+
+  get menu(): MenuItem[] {
+    return this.menuSubject.value;
+  }
+
+  get availableMenu(): MenuItem[] {
+    return this.menuSubject.value.filter((m) => m.available);
+  }
+
+  get orders(): Order[] {
+    return this.ordersSubject.value;
+  }
+
+  get payments(): Payment[] {
+    return this.paymentsSubject.value;
+  }
+
+  get feedback(): Feedback[] {
+    return this.feedbackSubject.value;
+  }
+
+  get loading(): boolean {
+    return this.loadingSubject.value;
+  }
+
+  get online(): boolean {
+    return this.onlineSubject.value;
+  }
+
+  get pendingCount(): number {
+    return this.pendingCountSubject.value;
+  }
+
+  get waiters(): { id: string; name: string; role: 'waiter' }[] {
+    return this.waitersSubject.value;
+  }
+
+  get chefs(): { id: string; name: string; role: 'chef' }[] {
+    return this.chefsSubject.value;
+  }
+
   async refreshAll() {
-    this.loading.set(true);
+    this.loadingSubject.next(true);
     try {
       if (!isOnline()) {
         this.loadCache();
         return;
       }
-      const includeFeedback = this.auth.isOwner();
+      await this.auth.init();
+      const includeFeedback = this.auth.isOwner;
       const [menuRes, ordersRes, paymentsRes, feedbackRes] = await Promise.all([
         this.supa.client
           .from('menu_items')
@@ -137,18 +213,20 @@ export class DataService {
               .from('feedback')
               .select('*')
               .order('created_at', { ascending: false })
-          : Promise.resolve({ data: this.feedback(), error: null }),
+          : Promise.resolve({ data: null, error: null }),
       ]);
       if (!menuRes.error && menuRes.data)
-        this.menu.set((menuRes.data as DbMenuItem[]).map(this.mapMenu));
+        this.menuSubject.next((menuRes.data as DbMenuItem[]).map(this.mapMenu));
       if (!ordersRes.error && ordersRes.data)
-        this.orders.set((ordersRes.data as DbOrder[]).map(this.mapOrder));
+        this.ordersSubject.next(
+          (ordersRes.data as DbOrder[]).map(this.mapOrder)
+        );
       if (!paymentsRes.error && paymentsRes.data)
-        this.payments.set(
+        this.paymentsSubject.next(
           (paymentsRes.data as DbPayment[]).map(this.mapPayment)
         );
-      if (!feedbackRes.error && feedbackRes.data)
-        this.feedback.set(
+      if (includeFeedback && !feedbackRes.error && feedbackRes.data)
+        this.feedbackSubject.next(
           (feedbackRes.data as DbFeedback[]).map(this.mapFeedback)
         );
       this.saveCache();
@@ -156,7 +234,7 @@ export class DataService {
     } catch {
       this.loadCache();
     } finally {
-      this.loading.set(false);
+      this.loadingSubject.next(false);
     }
   }
 
@@ -172,14 +250,14 @@ export class DataService {
     await this.refreshAll();
   }
   async updateMenuItem(itemId: string, changes: Partial<MenuItem>) {
-    const existing = this.menu().find((m) => m.id === itemId);
+    const existing = this.menuSubject.value.find((m) => m.id === itemId);
     if (!existing) return;
     const merged = { ...existing, ...changes, id: itemId };
     await this.upsert('menu_items', this.menuToDb(merged));
     await this.refreshAll();
   }
   async toggleAvailability(itemId: string) {
-    const item = this.menu().find((m) => m.id === itemId);
+    const item = this.menuSubject.value.find((m) => m.id === itemId);
     if (!item) return;
     await this.updateMenuItem(itemId, { available: !item.available });
   }
@@ -225,7 +303,7 @@ export class DataService {
     status: OrderStatus,
     etaMinutes: number | null
   ) {
-    const existing = this.orders().find((o) => o.id === orderId);
+    const existing = this.ordersSubject.value.find((o) => o.id === orderId);
     if (!existing) return;
     const row = {
       ...this.orderToDb(existing),
@@ -237,7 +315,7 @@ export class DataService {
     await this.refreshAll();
   }
   getOrder(orderId: string) {
-    return this.orders().find((o) => o.id === orderId);
+    return this.ordersSubject.value.find((o) => o.id === orderId);
   }
   orderTotal(order: Order): number {
     return order.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
@@ -316,7 +394,7 @@ export class DataService {
     }
   }
   async markPartPaid(paymentId: string, partId: string, reference: string) {
-    const p = this.payments().find((x) => x.id === paymentId);
+    const p = this.paymentsSubject.value.find((x) => x.id === paymentId);
     if (!p) return;
     const parts = p.parts.map((part) =>
       part.id === partId
@@ -327,7 +405,7 @@ export class DataService {
     await this.refreshAll();
   }
   async reconcilePayment(paymentId: string) {
-    const p = this.payments().find((x) => x.id === paymentId);
+    const p = this.paymentsSubject.value.find((x) => x.id === paymentId);
     if (!p) return;
     if (!(p.parts.length > 0 && p.parts.every((x) => x.status === 'paid')))
       return;
@@ -339,7 +417,7 @@ export class DataService {
     await this.refreshAll();
   }
   paymentsForOrder(orderId: string) {
-    return this.payments().filter((p) => p.orderId === orderId);
+    return this.paymentsSubject.value.filter((p) => p.orderId === orderId);
   }
 
   // Feedback
@@ -436,7 +514,6 @@ export class DataService {
       }
     }
     this.writeQueue(remaining);
-    this.pendingCount.set(remaining.length);
     if (remaining.length === 0 && queue.length > 0) {
       this.notify.success('Offline changes synced.');
       await this.refreshAll();
@@ -447,30 +524,30 @@ export class DataService {
     const id = payload['id'] as string;
     if (table === 'menu_items') {
       const mapped = this.mapMenu(payload as unknown as DbMenuItem);
-      this.menu.set(
-        [mapped, ...this.menu().filter((m) => m.id !== id)].sort(
+      this.menuSubject.next(
+        [mapped, ...this.menuSubject.value.filter((m) => m.id !== id)].sort(
           (a, b) =>
             a.category.localeCompare(b.category) || a.name.localeCompare(b.name)
         )
       );
     } else if (table === 'orders') {
       const mapped = this.mapOrder(payload as unknown as DbOrder);
-      this.orders.set(
-        [mapped, ...this.orders().filter((o) => o.id !== id)].sort(
+      this.ordersSubject.next(
+        [mapped, ...this.ordersSubject.value.filter((o) => o.id !== id)].sort(
           (a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)
         )
       );
     } else if (table === 'payments') {
       const mapped = this.mapPayment(payload as unknown as DbPayment);
-      this.payments.set(
-        [mapped, ...this.payments().filter((p) => p.id !== id)].sort(
+      this.paymentsSubject.next(
+        [mapped, ...this.paymentsSubject.value.filter((p) => p.id !== id)].sort(
           (a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)
         )
       );
     } else if (table === 'feedback') {
       const mapped = this.mapFeedback(payload as unknown as DbFeedback);
-      this.feedback.set(
-        [mapped, ...this.feedback().filter((f) => f.id !== id)].sort(
+      this.feedbackSubject.next(
+        [mapped, ...this.feedbackSubject.value.filter((f) => f.id !== id)].sort(
           (a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)
         )
       );
@@ -479,13 +556,19 @@ export class DataService {
   }
   private applyLocalDelete(table: string, id: string) {
     if (table === 'menu_items')
-      this.menu.set(this.menu().filter((m) => m.id !== id));
+      this.menuSubject.next(this.menuSubject.value.filter((m) => m.id !== id));
     if (table === 'orders')
-      this.orders.set(this.orders().filter((o) => o.id !== id));
+      this.ordersSubject.next(
+        this.ordersSubject.value.filter((o) => o.id !== id)
+      );
     if (table === 'payments')
-      this.payments.set(this.payments().filter((p) => p.id !== id));
+      this.paymentsSubject.next(
+        this.paymentsSubject.value.filter((p) => p.id !== id)
+      );
     if (table === 'feedback')
-      this.feedback.set(this.feedback().filter((f) => f.id !== id));
+      this.feedbackSubject.next(
+        this.feedbackSubject.value.filter((f) => f.id !== id)
+      );
     this.saveCache();
   }
 
@@ -498,7 +581,7 @@ export class DataService {
   }
   private writeQueue(q: PendingMutation[]) {
     localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
-    this.pendingCount.set(q.length);
+    this.pendingCountSubject.next(q.length);
   }
   private enqueue(m: PendingMutation) {
     const q = this.readQueue();
@@ -510,10 +593,10 @@ export class DataService {
     localStorage.setItem(
       CACHE_KEY,
       JSON.stringify({
-        menu: this.menu(),
-        orders: this.orders(),
-        payments: this.payments(),
-        feedback: this.feedback(),
+        menu: this.menuSubject.value,
+        orders: this.ordersSubject.value,
+        payments: this.paymentsSubject.value,
+        feedback: this.feedbackSubject.value,
       })
     );
   }
@@ -522,10 +605,10 @@ export class DataService {
       const raw = localStorage.getItem(CACHE_KEY);
       if (!raw) return;
       const v = JSON.parse(raw);
-      if (v.menu) this.menu.set(v.menu);
-      if (v.orders) this.orders.set(v.orders);
-      if (v.payments) this.payments.set(v.payments);
-      if (v.feedback) this.feedback.set(v.feedback);
+      if (v.menu) this.menuSubject.next(v.menu);
+      if (v.orders) this.ordersSubject.next(v.orders);
+      if (v.payments) this.paymentsSubject.next(v.payments);
+      if (v.feedback) this.feedbackSubject.next(v.feedback);
     } catch {
       /* ignore */
     }

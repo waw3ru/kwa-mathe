@@ -1,5 +1,6 @@
 import { CurrencyPipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 
 import type { MenuItem } from '../../../common';
 import { DataService, ThemeService } from '../../services';
@@ -18,7 +19,7 @@ import { DataService, ThemeService } from '../../services';
             <p
               class="text-[11px] font-bold uppercase tracking-[0.18em] text-[#a06a1a]"
             >
-              {{ theme.current.brandName }}
+              {{ brand().brandName }}
             </p>
             <h1
               class="mt-2 text-4xl font-bold text-[hsl(var(--primary))]"
@@ -78,7 +79,7 @@ import { DataService, ThemeService } from '../../services';
           class="mt-6 flex flex-wrap justify-between gap-2 border-t border-[#e9ece6] pt-4 text-xs text-[#7a8a7a]"
         >
           <span>Generated on {{ today }}</span>
-          <span>{{ theme.current.brandName }}</span>
+          <span>{{ brand().brandName }}</span>
         </div>
       </div>
     </div>
@@ -87,6 +88,12 @@ import { DataService, ThemeService } from '../../services';
 export class MenuPrintComponent {
   readonly data = inject(DataService);
   readonly theme = inject(ThemeService);
+  readonly availableMenu = toSignal(this.data.availableMenu$, {
+    initialValue: this.data.availableMenu,
+  });
+  readonly brand = toSignal(this.theme.settings$, {
+    initialValue: this.theme.current,
+  });
   readonly today = new Date().toLocaleDateString();
 
   constructor() {
@@ -95,7 +102,7 @@ export class MenuPrintComponent {
 
   readonly groups = computed(() => {
     const map = new Map<string, MenuItem[]>();
-    for (const item of this.data.availableMenu()) {
+    for (const item of this.availableMenu()) {
       const list = map.get(item.category) ?? [];
       list.push(item);
       map.set(item.category, list);

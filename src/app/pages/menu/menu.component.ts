@@ -1,5 +1,6 @@
 import { CurrencyPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -241,9 +242,9 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
       <div class="space-y-3">
         <div class="flex items-center justify-between">
           <h2 class="text-sm font-semibold">All items</h2>
-          <span class="ui-badge">{{ data.menu().length }}</span>
+          <span class="ui-badge">{{ menu().length }}</span>
         </div>
-        @if (data.menu().length === 0) {
+        @if (menu().length === 0) {
           <div
             class="ui-card p-6 text-center text-sm text-[hsl(var(--muted-foreground))]"
           >
@@ -317,7 +318,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
           }
           <mathe-pagination
             [page]="page()"
-            [total]="data.menu().length"
+            [total]="menu().length"
             [pageSize]="pageSize"
             (pageChange)="page.set($event)"
           />
@@ -361,7 +362,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
               }
             </div>
             <p class="mt-3 text-xs text-[#5c6b5c]">
-              {{ theme.current.brandName }} · {{ menuUrl }}
+              {{ brand().brandName }} · {{ menuUrl }}
             </p>
             <a
               class="ui-btn mt-4 w-full"
@@ -382,6 +383,13 @@ export class MenuComponent {
   private readonly notify = inject(NotifyService);
   private readonly storage = inject(StorageService);
 
+  readonly menu = toSignal(this.data.menu$, { initialValue: this.data.menu });
+  readonly brand = toSignal(this.theme.settings$, {
+    initialValue: this.theme.current,
+  });
+  readonly canManage = toSignal(this.auth.isOwner$, {
+    initialValue: this.auth.isOwner,
+  });
   readonly qrDataUrl = signal('');
   readonly copied = signal(false);
   readonly editingId = signal<string | null>(null);
@@ -396,10 +404,9 @@ export class MenuComponent {
   ];
   readonly pagedMenu = computed(() => {
     const start = (this.page() - 1) * this.pageSize;
-    return this.data.menu().slice(start, start + this.pageSize);
+    return this.menu().slice(start, start + this.pageSize);
   });
   readonly menuUrl = `${location.origin}/menu/print`;
-  readonly canManage = computed(() => this.auth.isOwner());
 
   form: Omit<MenuItem, 'id'> = this.emptyForm();
 
@@ -413,7 +420,7 @@ export class MenuComponent {
       const url = await QRCode.toDataURL(this.menuUrl, {
         width: 360,
         margin: 1,
-        color: { dark: this.theme.current.primaryColor, light: '#ffffff' },
+        color: { dark: this.brand().primaryColor, light: '#ffffff' },
       });
       this.qrDataUrl.set(url);
     } catch {

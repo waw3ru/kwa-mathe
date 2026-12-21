@@ -1,4 +1,4 @@
-name: Kwa Mathe Ci/Cd
+name: Kwa Mathe CI/CD
 
 on:
   push:
@@ -10,15 +10,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: pnpm/action-setup@v4
         with:
-          bun-version: latest
+          version: 12
 
-      - name: Setup project
-        run: bun install --frozen-lockfile
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Formatting
-        run: bun run format
+        run: pnpm run format
 
       - name: Linting
-        run: bun run lint
+        run: pnpm run lint
+
+      - name: Testing
+        run: pnpm run test:ci
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+
+      - name: Building
+        run: pnpm run build

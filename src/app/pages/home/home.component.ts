@@ -1,5 +1,6 @@
 import { CurrencyPipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 
 import { AuthService, DataService, ThemeService } from '../../services';
@@ -20,7 +21,7 @@ import { AuthService, DataService, ThemeService } from '../../services';
           class="mt-2 text-2xl font-bold"
           style="font-family:var(--font-display)"
         >
-          {{ auth.displayName() }}
+          {{ displayName() }}
         </h1>
         <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
           {{ greeting() }}
@@ -43,10 +44,10 @@ import { AuthService, DataService, ThemeService } from '../../services';
             Menu available
           </div>
           <div class="mt-2 text-2xl font-bold">
-            {{ data.availableMenu().length }}
+            {{ availableMenu().length }}
           </div>
         </div>
-        @if (auth.isOwner()) {
+        @if (isOwner()) {
           <div class="ui-card p-4">
             <div
               class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
@@ -63,7 +64,7 @@ import { AuthService, DataService, ThemeService } from '../../services';
             >
               Pending sync
             </div>
-            <div class="mt-2 text-2xl font-bold">{{ data.pendingCount() }}</div>
+            <div class="mt-2 text-2xl font-bold">{{ pendingCount() }}</div>
           </div>
         }
       </div>
@@ -71,7 +72,7 @@ import { AuthService, DataService, ThemeService } from '../../services';
       <div class="ui-card p-4">
         <div class="mb-3 text-sm font-semibold">Quick actions</div>
         <div class="grid grid-cols-2 gap-2">
-          @if (auth.isOwner() || auth.isWaiter()) {
+          @if (isOwner() || isWaiter()) {
             <a routerLink="/orders" class="ui-btn-secondary justify-start !py-3"
               >Take order</a
             >
@@ -81,7 +82,7 @@ import { AuthService, DataService, ThemeService } from '../../services';
               >Payments</a
             >
           }
-          @if (auth.isOwner() || auth.isChef()) {
+          @if (isOwner() || isChef()) {
             <a
               routerLink="/kitchen"
               class="ui-btn-secondary justify-start !py-3"
@@ -91,7 +92,7 @@ import { AuthService, DataService, ThemeService } from '../../services';
           <a routerLink="/menu" class="ui-btn-secondary justify-start !py-3"
             >Menu</a
           >
-          @if (auth.isOwner()) {
+          @if (isOwner()) {
             <a
               routerLink="/dashboard"
               class="ui-btn-secondary justify-start !py-3"
@@ -103,7 +104,7 @@ import { AuthService, DataService, ThemeService } from '../../services';
               >Settings</a
             >
           }
-          @if (auth.isOwner()) {
+          @if (isOwner()) {
             <a
               routerLink="/feedback"
               class="ui-btn-secondary justify-start !py-3"
@@ -113,7 +114,7 @@ import { AuthService, DataService, ThemeService } from '../../services';
         </div>
       </div>
 
-      @if (auth.isOwner() || auth.isChef()) {
+      @if (isOwner() || isChef()) {
         <div class="ui-card p-4">
           <div class="mb-3 flex items-center justify-between">
             <div class="text-sm font-semibold">Kitchen queue</div>
@@ -161,32 +162,53 @@ export class HomeComponent {
   readonly data = inject(DataService);
   readonly theme = inject(ThemeService);
 
+  readonly displayName = toSignal(this.auth.displayName$, {
+    initialValue: this.auth.displayName,
+  });
+  readonly isOwner = toSignal(this.auth.isOwner$, {
+    initialValue: this.auth.isOwner,
+  });
+  readonly isChef = toSignal(this.auth.isChef$, {
+    initialValue: this.auth.isChef,
+  });
+  readonly isWaiter = toSignal(this.auth.isWaiter$, {
+    initialValue: this.auth.isWaiter,
+  });
+  readonly orders = toSignal(this.data.orders$, {
+    initialValue: this.data.orders,
+  });
+  readonly availableMenu = toSignal(this.data.availableMenu$, {
+    initialValue: this.data.availableMenu,
+  });
+  readonly payments = toSignal(this.data.payments$, {
+    initialValue: this.data.payments,
+  });
+  readonly pendingCount = toSignal(this.data.pendingCount$, {
+    initialValue: this.data.pendingCount,
+  });
+
   readonly activeOrders = computed(
     () =>
-      this.data
-        .orders()
-        .filter((o) =>
-          ['pending', 'preparing', 'ready', 'served'].includes(o.status)
-        ).length
+      this.orders().filter((o) =>
+        ['pending', 'preparing', 'ready', 'served'].includes(o.status)
+      ).length
   );
   readonly kitchenQueue = computed(() =>
-    this.data
-      .orders()
+    this.orders()
       .filter((o) => ['pending', 'preparing', 'ready'].includes(o.status))
       .slice(0, 5)
   );
   readonly paidRevenue = computed(() =>
-    this.data
-      .payments()
+    this.payments()
       .flatMap((p) => p.parts)
       .filter((p) => p.status === 'paid' || p.status === 'reconciled')
       .reduce((s, p) => s + p.amount, 0)
   );
 
   greeting(): string {
-    if (this.auth.isOwner())
+    if (this.isOwner())
       return 'Here is what is happening across your business today.';
-    if (this.auth.isChef())
+    if (this.isChef())
       return 'Focus on the kitchen queue and keep orders moving.';
     return 'Take orders, serve customers, and keep service smooth.';
   }

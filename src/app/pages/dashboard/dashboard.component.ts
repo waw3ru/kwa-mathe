@@ -1,5 +1,6 @@
 import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import type { ChartData, ChartOptions } from 'chart.js';
 import { NgChartsModule } from 'ng2-charts';
 
@@ -97,7 +98,9 @@ import { DataService, ThemeService } from '../../services';
         </div>
 
         <div class="ui-card p-4">
-          <div class="mb-3 text-sm font-semibold">Order status distribution</div>
+          <div class="mb-3 text-sm font-semibold">
+            Order status distribution
+          </div>
           <div class="h-64">
             <canvas
               baseChart
@@ -176,6 +179,15 @@ import { DataService, ThemeService } from '../../services';
 export class DashboardComponent {
   readonly data = inject(DataService);
   readonly theme = inject(ThemeService);
+  readonly orders = toSignal(this.data.orders$, {
+    initialValue: this.data.orders,
+  });
+  readonly payments = toSignal(this.data.payments$, {
+    initialValue: this.data.payments,
+  });
+  readonly feedback = toSignal(this.data.feedback$, {
+    initialValue: this.data.feedback,
+  });
   readonly statuses: OrderStatus[] = [
     'pending',
     'preparing',
@@ -199,34 +211,30 @@ export class DashboardComponent {
     },
   };
 
-  readonly totalOrders = computed(() => this.data.orders().length);
+  readonly totalOrders = computed(() => this.orders().length);
   readonly activeOrders = computed(
     () =>
-      this.data
-        .orders()
-        .filter((o) =>
-          ['pending', 'preparing', 'ready', 'served'].includes(o.status)
-        ).length
+      this.orders().filter((o) =>
+        ['pending', 'preparing', 'ready', 'served'].includes(o.status)
+      ).length
   );
-  readonly feedbackCount = computed(() => this.data.feedback().length);
+  readonly feedbackCount = computed(() => this.feedback().length);
   readonly avgFood = computed(() => {
-    const f = this.data.feedback();
+    const f = this.feedback();
     return f.length ? f.reduce((s, x) => s + x.foodRating, 0) / f.length : 0;
   });
   readonly avgService = computed(() => {
-    const f = this.data.feedback();
+    const f = this.feedback();
     return f.length ? f.reduce((s, x) => s + x.serviceRating, 0) / f.length : 0;
   });
   readonly paidRevenue = computed(() =>
-    this.data
-      .payments()
+    this.payments()
       .flatMap((p) => p.parts)
       .filter((p) => p.status === 'paid' || p.status === 'reconciled')
       .reduce((s, p) => s + p.amount, 0)
   );
   readonly unpaidRevenue = computed(() =>
-    this.data
-      .payments()
+    this.payments()
       .flatMap((p) => p.parts)
       .filter((p) => p.status === 'pending')
       .reduce((s, p) => s + p.amount, 0)
@@ -234,7 +242,7 @@ export class DashboardComponent {
   readonly revenueDistribution = computed<
     ChartData<'doughnut', number[], string>
   >(() => {
-    const parts = this.data.payments().flatMap((payment) => payment.parts);
+    const parts = this.payments().flatMap((payment) => payment.parts);
     const paid = parts
       .filter((part) => part.status === 'paid')
       .reduce((sum, part) => sum + part.amount, 0);
@@ -263,8 +271,8 @@ export class DashboardComponent {
   readonly orderStatusDistribution = computed<
     ChartData<'doughnut', number[], string>
   >(() => ({
-    labels: this.statuses.map((status) =>
-      status.charAt(0).toUpperCase() + status.slice(1)
+    labels: this.statuses.map(
+      (status) => status.charAt(0).toUpperCase() + status.slice(1)
     ),
     datasets: [
       {
@@ -287,7 +295,7 @@ export class DashboardComponent {
       string,
       { name: string; quantity: number; revenue: number }
     >();
-    for (const o of this.data.orders()) {
+    for (const o of this.orders()) {
       if (o.status === 'cancelled') continue;
       for (const i of o.items) {
         const cur = map.get(i.menuItemId) ?? {
@@ -304,9 +312,9 @@ export class DashboardComponent {
       .sort((a, b) => b.quantity - a.quantity)
       .slice(0, 5);
   });
-  readonly recentOrders = computed(() => this.data.orders().slice(0, 8));
+  readonly recentOrders = computed(() => this.orders().slice(0, 8));
 
   statusCount(status: OrderStatus): number {
-    return this.data.orders().filter((o) => o.status === status).length;
+    return this.orders().filter((o) => o.status === status).length;
   }
 }

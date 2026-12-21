@@ -1,5 +1,6 @@
 import { NgClass } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
   Router,
   RouterLink,
@@ -93,12 +94,12 @@ interface NavItem {
             >
               <span
                 class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl text-xs font-bold"
-                [style.background]="theme.current.primaryColor"
+                [style.background]="brand().primaryColor"
                 style="color:#f6f3ea"
               >
-                @if (theme.current.logoUrl) {
+                @if (brand().logoUrl) {
                   <img
-                    [src]="theme.current.logoUrl"
+                    [src]="brand().logoUrl"
                     alt=""
                     class="h-full w-full object-cover"
                   />
@@ -111,24 +112,24 @@ interface NavItem {
                   class="block truncate text-sm font-bold text-[hsl(var(--foreground))]"
                   style="font-family:var(--font-display)"
                 >
-                  {{ theme.current.brandName }}
+                  {{ brand().brandName }}
                 </span>
                 <span
                   class="block truncate text-[11px] text-[hsl(var(--muted-foreground))]"
                 >
-                  {{ auth.displayName() }} · {{ auth.role() }}
+                  {{ displayName() }} · {{ role() }}
                 </span>
               </span>
             </a>
           </div>
 
           <div class="flex items-center gap-1">
-            @if (!data.online() || data.pendingCount() > 0) {
+            @if (!online() || pendingCount() > 0) {
               <span
                 class="hidden items-center gap-1.5 rounded-full border border-amber-300/60 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 sm:flex dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
                 [title]="
-                  data.online()
-                    ? data.pendingCount() + ' change(s) waiting to sync'
+                  online()
+                    ? pendingCount() + ' change(s) waiting to sync'
                     : 'You are offline'
                 "
               >
@@ -136,9 +137,7 @@ interface NavItem {
                   class="h-1.5 w-1.5 rounded-full bg-amber-500"
                   aria-hidden="true"
                 ></span>
-                {{
-                  data.online() ? data.pendingCount() + ' pending' : 'Offline'
-                }}
+                {{ online() ? pendingCount() + ' pending' : 'Offline' }}
               </span>
             }
 
@@ -153,10 +152,10 @@ interface NavItem {
                 [attr.aria-expanded]="showNotices()"
               >
                 <svg lucideBell class="h-5 w-5"></svg>
-                @if (notify.notices().length > 0) {
+                @if (notices().length > 0) {
                   <span
                     class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[hsl(var(--accent))] px-1 text-[9px] font-bold text-[hsl(var(--accent-foreground))]"
-                    >{{ notify.notices().length }}</span
+                    >{{ notices().length }}</span
                   >
                 }
               </button>
@@ -180,11 +179,11 @@ interface NavItem {
                       <div
                         class="text-[11px] text-[hsl(var(--muted-foreground))]"
                       >
-                        {{ notify.notices().length }} update(s)
+                        {{ notices().length }} update(s)
                       </div>
                     </div>
                     <div class="flex items-center gap-1">
-                      @if (notify.notices().length > 0) {
+                      @if (notices().length > 0) {
                         <button
                           type="button"
                           class="ui-btn-ghost !px-2 !py-1 text-[11px]"
@@ -205,7 +204,7 @@ interface NavItem {
                   </div>
 
                   <div class="max-h-80 overflow-y-auto p-1">
-                    @if (notify.notices().length === 0) {
+                    @if (notices().length === 0) {
                       <div class="flex flex-col items-center gap-2 px-4 py-8">
                         <svg
                           lucideBell
@@ -216,7 +215,7 @@ interface NavItem {
                         </p>
                       </div>
                     } @else {
-                      @for (n of notify.notices(); track n.id) {
+                      @for (n of notices(); track n.id) {
                         <div
                           class="flex items-start gap-2.5 rounded-lg px-3 py-2.5 transition-colors hover:bg-[hsl(var(--muted))]"
                         >
@@ -302,8 +301,8 @@ interface NavItem {
               class="mt-3 border-t border-[hsl(var(--sidebar-border))] pt-3 text-[11px] text-[hsl(var(--sidebar-foreground)/0.6)]"
             >
               <div class="flex items-center justify-between gap-2">
-                <span>{{ data.online() ? 'Online' : 'Offline' }}</span>
-                <span>{{ data.pendingCount() }} pending</span>
+                <span>{{ online() ? 'Online' : 'Offline' }}</span>
+                <span>{{ pendingCount() }} pending</span>
               </div>
             </div>
           }
@@ -348,6 +347,22 @@ export class ShellComponent {
   readonly theme = inject(ThemeService);
   readonly data = inject(DataService);
   private readonly router = inject(Router);
+  readonly brand = toSignal(this.theme.settings$, {
+    initialValue: this.theme.current,
+  });
+  readonly displayName = toSignal(this.auth.displayName$, {
+    initialValue: this.auth.displayName,
+  });
+  readonly role = toSignal(this.auth.role$, { initialValue: this.auth.role });
+  readonly online = toSignal(this.data.online$, {
+    initialValue: this.data.online,
+  });
+  readonly pendingCount = toSignal(this.data.pendingCount$, {
+    initialValue: this.data.pendingCount,
+  });
+  readonly notices = toSignal(this.notify.notices$, {
+    initialValue: this.notify.notices,
+  });
   readonly showNotices = signal(false);
   readonly sidebarExpanded = signal(true);
 
@@ -411,16 +426,20 @@ export class ShellComponent {
   ];
 
   readonly navItems = computed(() =>
-    this.allNav.filter((n) => n.roles.includes(this.auth.role()))
+    this.allNav.filter((n) => n.roles.includes(this.role()))
   );
 
   constructor() {
-    void this.data.refreshAll();
-    void this.auth.fetchUser();
+    void this.bootstrap();
+  }
+
+  private async bootstrap() {
+    await this.auth.init();
+    await this.data.refreshAll();
   }
 
   initials(): string {
-    const name = this.theme.current.brandName || 'KM';
+    const name = this.brand().brandName || 'KM';
     const parts = name.split(/\s+/).filter(Boolean);
     return (
       parts
