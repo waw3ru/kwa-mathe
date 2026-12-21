@@ -1,4 +1,10 @@
-export type Role = 'owner' | 'waiter' | 'chef';
+export type StaffRole = 'owner' | 'waiter' | 'chef';
+
+export type Role = StaffRole | 'anonymous';
+
+export type OrderType = 'dine-in' | 'pickup' | 'delivery';
+
+export type OrderSource = 'staff' | 'public';
 
 export type OrderStatus =
   | 'pending'
@@ -6,6 +12,15 @@ export type OrderStatus =
   | 'ready'
   | 'served'
   | 'completed'
+  | 'cancelled';
+
+export type DeliveryStatus =
+  | 'pending'
+  | 'assigned'
+  | 'picked_up'
+  | 'in_transit'
+  | 'delivered'
+  | 'failed'
   | 'cancelled';
 
 export type PaymentMethod = 'cash' | 'card' | 'mpesa' | 'bank';
@@ -43,6 +58,40 @@ export interface Order {
   waiterName: string;
   chefName: string;
   notes: string;
+  orderType?: OrderType;
+  trackingCode?: string;
+  deliveryAddress?: string;
+  deliveryNotes?: string;
+  source?: OrderSource;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DeliveryTrackingEvent {
+  status: DeliveryStatus;
+  note: string;
+  location?: string;
+  timestamp: number;
+  updatedBy?: string;
+}
+
+export interface Delivery {
+  id: string;
+  orderId: string;
+  trackingCode: string;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  deliveryNotes: string;
+  riderName: string;
+  riderPhone: string;
+  status: DeliveryStatus;
+  etaMinutes: number | null;
+  deliveryFee: number;
+  currentLocation: string;
+  trackingHistory: DeliveryTrackingEvent[];
+  dispatchedAt: number | null;
+  deliveredAt: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -71,12 +120,23 @@ export interface Payment {
 export interface Feedback {
   id: string;
   orderId: string;
+  deliveryId?: string | null;
   foodRating: number;
   serviceRating: number;
+  deliveryRating?: number | null;
   chefName: string;
   waiterName: string;
+  riderName?: string;
   comment: string;
+  source?: 'staff' | 'customer';
   createdAt: number;
+}
+
+export interface PublicOrderTrace {
+  order: Order;
+  delivery: Delivery | null;
+  hasFeedback: boolean;
+  total: number;
 }
 
 export interface StaffMember {

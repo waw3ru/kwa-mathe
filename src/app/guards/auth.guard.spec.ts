@@ -12,6 +12,7 @@ import {
   guestGuard,
   passwordSetGuard,
   roleGuard,
+  rootRedirectGuard,
 } from './auth.guard';
 
 describe('auth guards', () => {
@@ -57,7 +58,27 @@ describe('auth guards', () => {
     expect(authResult).toBeTrue();
   });
 
-  it('guestGuard awaits init, allows guest, redirects authenticated user to /', async () => {
+  it('rootRedirectGuard sends anonymous to /order, mustSetPassword to /set-password, and staff to /home', async () => {
+    const anonResult = await TestBed.runInInjectionContext(() =>
+      rootRedirectGuard(route, state)
+    );
+    expect(router.serializeUrl(anonResult as UrlTree)).toBe('/order');
+
+    authStub.user = { id: 'u1' };
+    authStub.mustSetPassword = true;
+    const pwResult = await TestBed.runInInjectionContext(() =>
+      rootRedirectGuard(route, state)
+    );
+    expect(router.serializeUrl(pwResult as UrlTree)).toBe('/set-password');
+
+    authStub.mustSetPassword = false;
+    const staffResult = await TestBed.runInInjectionContext(() =>
+      rootRedirectGuard(route, state)
+    );
+    expect(router.serializeUrl(staffResult as UrlTree)).toBe('/home');
+  });
+
+  it('guestGuard awaits init, allows guest, redirects authenticated user to /home', async () => {
     const guestResult = await TestBed.runInInjectionContext(() =>
       guestGuard(route, state)
     );
@@ -69,7 +90,7 @@ describe('auth guards', () => {
       guestGuard(route, state)
     );
     expect(authResult instanceof UrlTree).toBeTrue();
-    expect(router.serializeUrl(authResult as UrlTree)).toBe('/');
+    expect(router.serializeUrl(authResult as UrlTree)).toBe('/home');
   });
 
   it('roleGuard checks authentication and allowed roles', async () => {
@@ -85,7 +106,7 @@ describe('auth guards', () => {
     const forbidden = await TestBed.runInInjectionContext(() =>
       ownerOrChef(route, state)
     );
-    expect(router.serializeUrl(forbidden as UrlTree)).toBe('/');
+    expect(router.serializeUrl(forbidden as UrlTree)).toBe('/home');
 
     authStub.role = 'chef';
     const allowed = await TestBed.runInInjectionContext(() =>

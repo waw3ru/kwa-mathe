@@ -11,6 +11,7 @@ describe('LoginComponent', () => {
   let authStub: {
     signIn: jasmine.Spy;
     mustSetPassword: boolean;
+    ngOnDestroy: jasmine.Spy;
   };
   let settings$: BehaviorSubject<typeof DEFAULT_BRAND>;
   let mode$: BehaviorSubject<ThemeMode>;
@@ -19,6 +20,7 @@ describe('LoginComponent', () => {
     authStub = {
       signIn: jasmine.createSpy('signIn').and.resolveTo(),
       mustSetPassword: false,
+      ngOnDestroy: jasmine.createSpy('authNgOnDestroy'),
     };
     settings$ = new BehaviorSubject({ ...DEFAULT_BRAND });
     mode$ = new BehaviorSubject<ThemeMode>('light');
@@ -91,5 +93,23 @@ describe('LoginComponent', () => {
     await comp.submit();
     expect(comp.error()).toBe('Invalid credentials');
     expect(comp.loading()).toBeFalse();
+  });
+
+  it('renders prominent Order online and Track order buttons, dark-green title, and calls auth.ngOnDestroy', () => {
+    const fixture = TestBed.createComponent(LoginComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(
+      el.querySelector('h1')?.classList.contains('ui-page-title')
+    ).toBeTrue();
+    const orderLink = el.querySelector('a[href="/order"]');
+    const trackLink = el.querySelector('a[href="/track"]');
+    expect(orderLink?.textContent).toContain('Order online');
+    expect(orderLink?.classList.contains('ui-btn')).toBeTrue();
+    expect(trackLink?.textContent).toContain('Track order');
+    expect(trackLink?.classList.contains('ui-btn-secondary')).toBeTrue();
+
+    fixture.destroy();
+    expect(authStub.ngOnDestroy).toHaveBeenCalled();
   });
 });

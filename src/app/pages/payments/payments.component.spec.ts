@@ -4,6 +4,7 @@ import { BehaviorSubject } from 'rxjs';
 
 import type { Order, Payment } from '../../../common';
 import {
+  AuthService,
   DataService,
   DEFAULT_BRAND,
   NotifyService,
@@ -14,6 +15,8 @@ import { PaymentsComponent } from './payments.component';
 describe('PaymentsComponent', () => {
   let orders$: BehaviorSubject<Order[]>;
   let payments$: BehaviorSubject<Payment[]>;
+  let isOwner$: BehaviorSubject<boolean>;
+  let authDestroySpy: jasmine.Spy;
   let dataStub: {
     orders$: BehaviorSubject<Order[]>;
     payments$: BehaviorSubject<Payment[]>;
@@ -24,6 +27,7 @@ describe('PaymentsComponent', () => {
     createPayment: jasmine.Spy;
     markPartPaid: jasmine.Spy;
     reconcilePayment: jasmine.Spy;
+    ngOnDestroy: jasmine.Spy;
   };
   let notifySpy: jasmine.SpyObj<NotifyService>;
 
@@ -86,6 +90,8 @@ describe('PaymentsComponent', () => {
   beforeEach(() => {
     orders$ = new BehaviorSubject<Order[]>([sampleOrder]);
     payments$ = new BehaviorSubject<Payment[]>([samplePayment]);
+    isOwner$ = new BehaviorSubject(true);
+    authDestroySpy = jasmine.createSpy('authNgOnDestroy');
     dataStub = {
       orders$,
       payments$,
@@ -101,6 +107,7 @@ describe('PaymentsComponent', () => {
       createPayment: jasmine.createSpy('createPayment').and.resolveTo(),
       markPartPaid: jasmine.createSpy('markPartPaid').and.resolveTo(),
       reconcilePayment: jasmine.createSpy('reconcilePayment').and.resolveTo(),
+      ngOnDestroy: jasmine.createSpy('dataNgOnDestroy'),
     };
     notifySpy = jasmine.createSpyObj('NotifyService', ['success', 'error']);
 
@@ -108,6 +115,17 @@ describe('PaymentsComponent', () => {
       imports: [PaymentsComponent],
       providers: [
         { provide: DataService, useValue: dataStub },
+        {
+          provide: AuthService,
+          useValue: {
+            isOwner$,
+            displayName: 'W1',
+            get isOwner() {
+              return isOwner$.value;
+            },
+            ngOnDestroy: authDestroySpy,
+          },
+        },
         { provide: ThemeService, useValue: { current: { ...DEFAULT_BRAND } } },
         { provide: NotifyService, useValue: notifySpy },
         {
@@ -199,5 +217,32 @@ describe('PaymentsComponent', () => {
     html = writeSpy.calls.mostRecent().args[0] as string;
     expect(html).toContain('Receipt (Split) - Person 1');
     expect(html).toContain('Receipt (Split) - Person 2');
+  });
+
+  it('scopes waiter payments to own/unassigned orders and calls service ngOnDestroy', () => {
+    isOwner$.next(false);
+    orders$.next([
+      sampleOrder,
+      { ...sampleOrder, id: 'o2', waiterName: 'Other' },
+    ]);
+    payments$.next([
+      samplePayment,
+      { ...samplePayment, id: 'p2', orderId: 'o2' },
+    ]);
+
+    const fixture = TestBed.createComponent(PaymentsComponent);
+    fixture.detectChanges();
+    expect(
+      fixture.componentInstance.visiblePayments().map((p) => p.id)
+    ).toEqual(['p1']);
+    expect(
+      fixture.nativeElement
+        .querySelector('h1')
+        ?.classList.contains('ui-page-title')
+    ).toBeTrue();
+
+    fixture.destroy();
+    expect(authDestroySpy).toHaveBeenCalled();
+    expect(dataStub.ngOnDestroy).toHaveBeenCalled();
   });
 });

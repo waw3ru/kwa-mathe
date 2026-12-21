@@ -1,4 +1,5 @@
 import { CurrencyPipe, DecimalPipe } from '@angular/common';
+import type { OnDestroy } from '@angular/core';
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import type { ChartData, ChartOptions } from 'chart.js';
@@ -15,22 +16,17 @@ import { DataService, ThemeService } from '../../services';
     <div class="space-y-4">
       <div>
         <p
-          class="text-xs font-semibold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]"
+          class="ui-page-subtitle text-xs font-semibold uppercase tracking-[0.16em]"
         >
           Owner
         </p>
-        <h1
-          class="mt-1 text-2xl font-bold"
-          style="font-family:var(--font-display)"
-        >
-          Dashboard
-        </h1>
-        <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+        <h1 class="ui-page-title mt-1 text-2xl font-bold">Dashboard</h1>
+        <p class="ui-page-subtitle mt-1 text-sm">
           Service and finance performance at a glance.
         </p>
       </div>
 
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div class="ui-card p-4">
           <div
             class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
@@ -80,6 +76,30 @@ import { DataService, ThemeService } from '../../services';
           </div>
           <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
             Waiter average
+          </div>
+        </div>
+        <div class="ui-card p-4">
+          <div
+            class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
+          >
+            Deliveries
+          </div>
+          <div class="mt-2 text-2xl font-bold">{{ totalDeliveries() }}</div>
+          <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+            {{ activeDeliveries() }} active
+          </div>
+        </div>
+        <div class="ui-card p-4">
+          <div
+            class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
+          >
+            Delivery rating
+          </div>
+          <div class="mt-2 text-2xl font-bold">
+            {{ avgDelivery() | number: '1.1-1' }} / 5
+          </div>
+          <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+            Rider average
           </div>
         </div>
       </div>
@@ -176,11 +196,14 @@ import { DataService, ThemeService } from '../../services';
     </div>
   `,
 })
-export class DashboardComponent {
+export class DashboardComponent implements OnDestroy {
   readonly data = inject(DataService);
   readonly theme = inject(ThemeService);
   readonly orders = toSignal(this.data.orders$, {
     initialValue: this.data.orders,
+  });
+  readonly deliveries = toSignal(this.data.deliveries$, {
+    initialValue: this.data.deliveries,
   });
   readonly payments = toSignal(this.data.payments$, {
     initialValue: this.data.payments,
@@ -226,6 +249,21 @@ export class DashboardComponent {
   readonly avgService = computed(() => {
     const f = this.feedback();
     return f.length ? f.reduce((s, x) => s + x.serviceRating, 0) / f.length : 0;
+  });
+  readonly totalDeliveries = computed(() => this.deliveries().length);
+  readonly activeDeliveries = computed(
+    () =>
+      this.deliveries().filter((d) =>
+        ['pending', 'assigned', 'picked_up', 'in_transit'].includes(d.status)
+      ).length
+  );
+  readonly avgDelivery = computed(() => {
+    const f = this.feedback().filter(
+      (x) => x.deliveryRating != null && Number.isFinite(x.deliveryRating)
+    );
+    return f.length
+      ? f.reduce((s, x) => s + Number(x.deliveryRating), 0) / f.length
+      : 0;
   });
   readonly paidRevenue = computed(() =>
     this.payments()
@@ -316,5 +354,9 @@ export class DashboardComponent {
 
   statusCount(status: OrderStatus): number {
     return this.orders().filter((o) => o.status === status).length;
+  }
+
+  ngOnDestroy() {
+    this.data.ngOnDestroy();
   }
 }

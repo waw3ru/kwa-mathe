@@ -1,6 +1,8 @@
 import { CurrencyPipe } from '@angular/common';
+import type { OnDestroy } from '@angular/core';
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 
 import type { MenuItem } from '../../../common';
 import { DataService, ThemeService } from '../../services';
@@ -8,7 +10,7 @@ import { DataService, ThemeService } from '../../services';
 @Component({
   selector: 'mathe-menu-print',
   standalone: true,
-  imports: [CurrencyPipe],
+  imports: [CurrencyPipe, RouterLink],
   template: `
     <div class="min-h-screen bg-white px-4 py-6 text-[#1f2a1f]">
       <div class="mx-auto max-w-2xl">
@@ -21,19 +23,22 @@ import { DataService, ThemeService } from '../../services';
             >
               {{ brand().brandName }}
             </p>
-            <h1
-              class="mt-2 text-4xl font-bold text-[hsl(var(--primary))]"
-              style="font-family:var(--font-display)"
-            >
-              Our Menu
-            </h1>
+            <h1 class="ui-page-title mt-2 text-4xl font-bold">Our Menu</h1>
             <p class="mt-2 text-sm text-[#667a66]">
               Freshly prepared. Unavailable items are hidden automatically.
             </p>
           </div>
-          <button class="ui-btn print:hidden" type="button" (click)="print()">
-            Print / Save PDF
-          </button>
+          <div class="flex flex-wrap gap-2 print:hidden">
+            <a routerLink="/order" class="ui-btn-secondary !px-3 !py-2 text-xs">
+              Place an order
+            </a>
+            <a routerLink="/track" class="ui-btn-secondary !px-3 !py-2 text-xs">
+              Track order
+            </a>
+            <button class="ui-btn" type="button" (click)="print()">
+              Print / Save PDF
+            </button>
+          </div>
         </div>
 
         @if (groups().length === 0) {
@@ -85,7 +90,7 @@ import { DataService, ThemeService } from '../../services';
     </div>
   `,
 })
-export class MenuPrintComponent {
+export class MenuPrintComponent implements OnDestroy {
   readonly data = inject(DataService);
   readonly theme = inject(ThemeService);
   readonly availableMenu = toSignal(this.data.availableMenu$, {
@@ -98,6 +103,10 @@ export class MenuPrintComponent {
 
   constructor() {
     void this.data.refreshAll();
+  }
+
+  ngOnDestroy() {
+    this.data.ngOnDestroy();
   }
 
   readonly groups = computed(() => {

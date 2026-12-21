@@ -5,10 +5,58 @@ import {
   guestGuard,
   passwordSetGuard,
   roleGuard,
+  rootRedirectGuard,
 } from './guards/auth.guard';
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'home' },
+  {
+    path: '',
+    pathMatch: 'full',
+    canActivate: [rootRedirectGuard],
+    children: [],
+  },
+  {
+    path: 'order',
+    loadComponent: () =>
+      import('./pages/public/public-layout.component').then(
+        (m) => m.PublicLayoutComponent
+      ),
+    children: [
+      {
+        path: '',
+        loadComponent: () =>
+          import('./pages/public/public-order.component').then(
+            (m) => m.PublicOrderComponent
+          ),
+        title: 'Order | Kwa Mathe',
+      },
+    ],
+  },
+  {
+    path: 'track',
+    loadComponent: () =>
+      import('./pages/public/public-layout.component').then(
+        (m) => m.PublicLayoutComponent
+      ),
+    children: [
+      {
+        path: '',
+        loadComponent: () =>
+          import('./pages/public/public-track.component').then(
+            (m) => m.PublicTrackComponent
+          ),
+        title: 'Track Order | Kwa Mathe',
+      },
+      {
+        path: ':code',
+        loadComponent: () =>
+          import('./pages/public/public-track.component').then(
+            (m) => m.PublicTrackComponent
+          ),
+        title: 'Track Order | Kwa Mathe',
+      },
+    ],
+  },
   {
     path: 'login',
     canActivate: [guestGuard],
@@ -54,6 +102,15 @@ export const routes: Routes = [
             (m) => m.OrdersComponent
           ),
         title: 'Orders | Kwa Mathe',
+      },
+      {
+        path: 'deliveries',
+        canActivate: [roleGuard(['owner', 'waiter'])],
+        loadComponent: () =>
+          import('./pages/deliveries/deliveries.component').then(
+            (m) => m.DeliveriesComponent
+          ),
+        title: 'Deliveries | Kwa Mathe',
       },
       {
         path: 'kitchen',
@@ -108,5 +165,5 @@ export const routes: Routes = [
       ),
     title: 'Menu | Kwa Mathe',
   },
-  { path: '**', redirectTo: 'home' },
+  { path: '**', redirectTo: '' },
 ];

@@ -90,11 +90,14 @@ describe('AuthService', () => {
     expect(service.ready).toBeTrue();
   });
 
-  it('unauthenticated state reports isOwner/isChef/isWaiter as false', async () => {
+  it('unauthenticated state reports role as anonymous and isOwner/isChef/isWaiter as false', async () => {
     await service.init();
 
     expect(service.user).toBeNull();
     expect(service.session).toBeNull();
+    expect(service.role).toBe('anonymous');
+    expect(service.isAnonymous).toBeTrue();
+    expect(service.isAuthenticated).toBeFalse();
     expect(service.isOwner).toBeFalse();
     expect(service.isChef).toBeFalse();
     expect(service.isWaiter).toBeFalse();
@@ -106,6 +109,19 @@ describe('AuthService', () => {
     const sub = service.isOwner$.subscribe((v) => ownerValues.push(v));
     expect(ownerValues).toEqual([false]);
     sub.unsubscribe();
+  });
+
+  it('fails closed to anonymous when user has an unknown role', async () => {
+    await service.init();
+    const unknownUser = makeUser({
+      app_metadata: { role: 'contractor' },
+    });
+    authStateCallback?.('SIGNED_IN', makeSession(unknownUser));
+
+    expect(service.role).toBe('anonymous');
+    expect(service.isAnonymous).toBeTrue();
+    expect(service.isAuthenticated).toBeFalse();
+    expect(service.isOwner).toBeFalse();
   });
 
   it('updates observables and getters on auth state change', async () => {
@@ -356,9 +372,12 @@ describe('AuthService', () => {
     );
   });
 
-  it('ngOnDestroy unsubscribes from auth state listener', async () => {
+  it('ngOnDestroy unsubscribes from auth state listener and allows re-init', async () => {
     await service.init();
     service.ngOnDestroy();
     expect(unsubscribeSpy).toHaveBeenCalledTimes(1);
+
+    await service.init();
+    expect(mockAuth.onAuthStateChange).toHaveBeenCalledTimes(2);
   });
 });

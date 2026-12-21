@@ -1,7 +1,9 @@
+import type { OnDestroy } from '@angular/core';
 import { Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { LucidePackage, LucideShoppingBag } from '@lucide/angular';
 
 import { AuthService, ThemeService } from '../../services';
 import { ThemeToggleComponent } from '../../ui/theme-toggle.component';
@@ -9,7 +11,13 @@ import { ThemeToggleComponent } from '../../ui/theme-toggle.component';
 @Component({
   selector: 'mathe-login',
   standalone: true,
-  imports: [FormsModule, ThemeToggleComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    ThemeToggleComponent,
+    LucidePackage,
+    LucideShoppingBag,
+  ],
   template: `
     <div class="min-h-screen bg-[hsl(var(--background))] px-4 py-8">
       <div
@@ -34,13 +42,10 @@ import { ThemeToggleComponent } from '../../ui/theme-toggle.component';
               <span>KM</span>
             }
           </div>
-          <h1
-            class="block text-3xl font-bold leading-tight text-primary"
-            style="font-family:var(--font-display)"
-          >
+          <h1 class="ui-page-title block text-3xl font-bold leading-tight">
             Sign in
           </h1>
-          <p class="mt-2 text-sm text-[hsl(var(--muted-foreground))]">
+          <p class="ui-page-subtitle mt-2 text-sm">
             Manage orders, kitchen, and service for
             {{ brand().brandName || 'Kwa Mathe' }}.
           </p>
@@ -88,7 +93,28 @@ import { ThemeToggleComponent } from '../../ui/theme-toggle.component';
           </div>
         </div>
 
-        <p class="mt-6 text-center text-xs text-[hsl(var(--muted-foreground))]">
+        <section
+          class="ui-card mt-5 space-y-3 p-4"
+          aria-label="Customer options"
+        >
+          <p
+            class="text-center text-xs font-semibold uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]"
+          >
+            Ordering as a customer?
+          </p>
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <a routerLink="/order" class="ui-btn min-h-12 w-full">
+              <svg lucideShoppingBag class="h-4 w-4 shrink-0"></svg>
+              <span>Order online</span>
+            </a>
+            <a routerLink="/track" class="ui-btn-secondary min-h-12 w-full">
+              <svg lucidePackage class="h-4 w-4 shrink-0"></svg>
+              <span>Track order</span>
+            </a>
+          </div>
+        </section>
+
+        <p class="ui-page-subtitle mt-4 text-center text-xs">
           Staff accounts are created by the owner. Check your email invite if
           you're new.
         </p>
@@ -96,7 +122,7 @@ import { ThemeToggleComponent } from '../../ui/theme-toggle.component';
     </div>
   `,
 })
-export class LoginComponent {
+export class LoginComponent implements OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   readonly theme = inject(ThemeService);
@@ -108,6 +134,10 @@ export class LoginComponent {
   password = '';
   readonly loading = signal(false);
   readonly error = signal('');
+
+  ngOnDestroy() {
+    this.auth.ngOnDestroy();
+  }
 
   async submit() {
     this.error.set('');

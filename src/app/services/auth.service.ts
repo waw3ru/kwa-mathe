@@ -7,12 +7,14 @@ import { BehaviorSubject, distinctUntilChanged, map } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { SupabaseService } from './supabase.service';
 
-export type AppRole = 'owner' | 'waiter' | 'chef';
+export type AppRole = 'owner' | 'waiter' | 'chef' | 'anonymous';
 
 function resolveRole(user: User | null): AppRole {
-  const role = user?.app_metadata?.['role'];
+  if (!user) return 'anonymous';
+  const role = user.app_metadata?.['role'];
   if (role === 'waiter' || role === 'chef') return role;
-  return 'owner';
+  if (!role || role === 'owner') return 'owner';
+  return 'anonymous';
 }
 
 function resolveDisplayName(user: User | null): string {
@@ -46,6 +48,14 @@ export class AuthService implements OnDestroy {
     map((user) => Boolean(user) && resolveRole(user) === 'waiter'),
     distinctUntilChanged()
   );
+  readonly isAnonymous$: Observable<boolean> = this.user$.pipe(
+    map((user) => !user || resolveRole(user) === 'anonymous'),
+    distinctUntilChanged()
+  );
+  readonly isAuthenticated$: Observable<boolean> = this.user$.pipe(
+    map((user) => Boolean(user) && resolveRole(user) !== 'anonymous'),
+    distinctUntilChanged()
+  );
   readonly displayName$: Observable<string> = this.user$.pipe(
     map((user) => resolveDisplayName(user)),
     distinctUntilChanged()
@@ -66,6 +76,7 @@ export class AuthService implements OnDestroy {
   ngOnDestroy() {
     this.authSubscription?.unsubscribe();
     this.authSubscription = null;
+    this.initPromise = null;
   }
 
   get session(): Session | null {
@@ -94,6 +105,14 @@ export class AuthService implements OnDestroy {
 
   get isWaiter(): boolean {
     return Boolean(this.userSubject.value) && this.role === 'waiter';
+  }
+
+  get isAnonymous(): boolean {
+    return !this.userSubject.value || this.role === 'anonymous';
+  }
+
+  get isAuthenticated(): boolean {
+    return Boolean(this.userSubject.value) && this.role !== 'anonymous';
   }
 
   get displayName(): string {

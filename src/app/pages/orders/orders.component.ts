@@ -1,10 +1,11 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
+import type { OnDestroy } from '@angular/core';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
-import type { OrderItem } from '../../../common';
+import type { OrderItem, OrderType } from '../../../common';
 import { AuthService, DataService, NotifyService } from '../../services';
 import { PaginationComponent } from '../../ui/pagination.component';
 import { SearchSelectComponent } from '../../ui/search-select.component';
@@ -23,31 +24,61 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
     <div class="space-y-4">
       <div>
         <p
-          class="text-xs font-semibold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]"
+          class="ui-page-subtitle text-xs font-semibold uppercase tracking-[0.16em]"
         >
           Service
         </p>
-        <h1
-          class="mt-1 text-2xl font-bold"
-          style="font-family:var(--font-display)"
-        >
-          Orders
-        </h1>
-        <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+        <h1 class="ui-page-title mt-1 text-2xl font-bold">Orders</h1>
+        <p class="ui-page-subtitle mt-1 text-sm">
           Take customer orders and send them to the kitchen.
         </p>
       </div>
 
-      <div class="ui-card p-4 space-y-4">
+      <div class="ui-card space-y-4 p-4">
         <div class="text-sm font-semibold">New order</div>
+
+        <fieldset class="space-y-1.5">
+          <legend class="ui-label">Order type</legend>
+          <div class="grid grid-cols-3 gap-2">
+            @for (opt of orderTypes; track opt.value) {
+              <label
+                class="flex cursor-pointer items-center justify-center rounded-xl border px-3 py-2 text-xs font-semibold transition-colors"
+                [class]="
+                  orderType === opt.value
+                    ? 'border-transparent bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]'
+                    : 'bg-[hsl(var(--card))] text-[hsl(var(--muted-foreground))]'
+                "
+              >
+                <input
+                  type="radio"
+                  name="orderType"
+                  class="sr-only"
+                  [value]="opt.value"
+                  [checked]="orderType === opt.value"
+                  (change)="orderType = opt.value"
+                />
+                <span>{{ opt.label }}</span>
+              </label>
+            }
+          </div>
+        </fieldset>
+
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="ui-label" for="ord-table">Table</label>
+            <label class="ui-label" for="ord-table">
+              {{ orderType === 'dine-in' ? 'Table' : 'Reference / Table' }}
+            </label>
             <input
               id="ord-table"
               class="ui-input"
               [(ngModel)]="tableNumber"
-              placeholder="e.g. T4"
+              [placeholder]="
+                orderType === 'delivery'
+                  ? 'DELIVERY'
+                  : orderType === 'pickup'
+                    ? 'PICKUP'
+                    : 'e.g. T4'
+              "
             />
           </div>
           <div>
@@ -74,20 +105,60 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
             <input
               id="ord-phone"
               class="ui-input"
+              type="tel"
               [(ngModel)]="customerPhone"
               placeholder="07..."
             />
           </div>
         </div>
+
+        @if (orderType === 'delivery') {
+          <div class="space-y-3 rounded-xl bg-[hsl(var(--muted))] p-3">
+            <div>
+              <label class="ui-label" for="ord-del-address">
+                Delivery address <span aria-hidden="true">*</span>
+              </label>
+              <textarea
+                id="ord-del-address"
+                class="ui-input min-h-[64px]"
+                [(ngModel)]="deliveryAddress"
+                autocomplete="street-address"
+                placeholder="Estate, street, building, house/apartment..."
+              ></textarea>
+            </div>
+            <div>
+              <label class="ui-label" for="ord-del-notes">
+                Delivery instructions
+              </label>
+              <input
+                id="ord-del-notes"
+                class="ui-input"
+                [(ngModel)]="deliveryNotes"
+                placeholder="Gate code, landmark..."
+              />
+            </div>
+          </div>
+        }
+
         <div>
           <label class="ui-label" for="ord-waiter">Waiter</label>
-          <mathe-search-select
-            [options]="waiterOptions()"
-            [ngModel]="waiterName"
-            (ngModelChange)="waiterName = $event"
-            placeholder="Select waiter"
-            searchPlaceholder="Search waiters…"
-          />
+          @if (isOwner()) {
+            <mathe-search-select
+              inputId="ord-waiter"
+              [options]="waiterOptions()"
+              [ngModel]="waiterName"
+              (ngModelChange)="waiterName = $event"
+              placeholder="Select waiter"
+              searchPlaceholder="Search waiters…"
+            />
+          } @else {
+            <input
+              id="ord-waiter"
+              class="ui-input opacity-80"
+              [value]="waiterName"
+              readonly
+            />
+          }
         </div>
         <div>
           <label class="ui-label" for="ord-notes">Notes</label>
@@ -104,6 +175,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
           <div class="flex gap-2">
             <div class="min-w-0 flex-1">
               <mathe-search-select
+                inputId="ord-item"
                 [options]="menuOptions()"
                 [ngModel]="selectedMenuId"
                 (ngModelChange)="selectedMenuId = $event"
@@ -173,6 +245,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
 
         @if (error()) {
           <div
+            role="alert"
             class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
           >
             {{ error() }}
@@ -190,7 +263,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
 
       <div class="space-y-3">
         <div class="flex items-center justify-between">
-          <h2 class="text-sm font-semibold">Active orders</h2>
+          <h2 class="ui-section-title text-sm font-semibold">Active orders</h2>
           <span class="ui-badge">{{ activeOrders().length }}</span>
         </div>
         @if (activeOrders().length === 0) {
@@ -204,12 +277,19 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
             <div class="ui-card p-4">
               <div class="flex items-start justify-between gap-3">
                 <div>
-                  <div class="font-semibold">
-                    Table {{ o.tableNumber }}
-                    <span
-                      class="text-xs font-normal text-[hsl(var(--muted-foreground))]"
-                      >#{{ o.id.slice(-6) }}</span
-                    >
+                  <div class="flex flex-wrap items-center gap-2 font-semibold">
+                    <span>Table {{ o.tableNumber }}</span>
+                    @if (o.trackingCode) {
+                      <span class="ui-badge">{{ o.trackingCode }}</span>
+                    } @else {
+                      <span
+                        class="text-xs font-normal text-[hsl(var(--muted-foreground))]"
+                        >#{{ o.id.slice(-6) }}</span
+                      >
+                    }
+                    @if (o.orderType && o.orderType !== 'dine-in') {
+                      <span class="ui-badge">{{ o.orderType }}</span>
+                    }
                   </div>
                   <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
                     {{ o.customerName || 'Walk-in' }} ·
@@ -312,7 +392,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
     </div>
   `,
 })
-export class OrdersComponent {
+export class OrdersComponent implements OnDestroy {
   readonly data = inject(DataService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -325,10 +405,22 @@ export class OrdersComponent {
   readonly availableMenu = toSignal(this.data.availableMenu$, {
     initialValue: this.data.availableMenu,
   });
+  readonly isOwner = toSignal(this.auth.isOwner$, {
+    initialValue: this.auth.isOwner,
+  });
 
+  readonly orderTypes: { value: OrderType; label: string }[] = [
+    { value: 'dine-in', label: 'Dine-in' },
+    { value: 'pickup', label: 'Pickup' },
+    { value: 'delivery', label: 'Delivery' },
+  ];
+
+  orderType: OrderType = 'dine-in';
   tableNumber = '';
   customerName = '';
   customerPhone = '';
+  deliveryAddress = '';
+  deliveryNotes = '';
   partySize = 1;
   waiterName = this.auth.displayName;
   readonly waiterOptions = signal([
@@ -359,11 +451,19 @@ export class OrdersComponent {
       hint: `${m.category} · KES ${m.price.toLocaleString()}`,
     }))
   );
+  readonly visibleOrders = computed(() => {
+    if (this.isOwner()) return this.orders();
+    const me = (this.auth.displayName || '').trim().toLowerCase();
+    return this.orders().filter((o) => {
+      const owner = (o.waiterName || '').trim().toLowerCase();
+      return !owner || owner === 'online' || owner === me;
+    });
+  });
   readonly filteredOrders = computed(() => {
     const filter = this.statusFilter();
     return filter === 'all'
-      ? this.orders()
-      : this.orders().filter((o) => o.status === filter);
+      ? this.visibleOrders()
+      : this.visibleOrders().filter((o) => o.status === filter);
   });
   readonly pagedRecent = computed(() => {
     const start = (this.recentPage() - 1) * this.recentPageSize;
@@ -374,11 +474,20 @@ export class OrdersComponent {
     this.draftItems().reduce((s, i) => s + i.price * i.quantity, 0)
   );
   readonly activeOrders = computed(() =>
-    this.orders().filter((o) => !['completed', 'cancelled'].includes(o.status))
+    this.visibleOrders().filter(
+      (o) => !['completed', 'cancelled'].includes(o.status)
+    )
   );
 
   constructor() {
-    void this.loadWaiters();
+    if (this.auth.isOwner) {
+      void this.loadWaiters();
+    }
+  }
+
+  ngOnDestroy() {
+    this.data.ngOnDestroy();
+    this.auth.ngOnDestroy();
   }
 
   private async loadWaiters() {
@@ -448,8 +557,19 @@ export class OrdersComponent {
 
   async submit() {
     this.error.set('');
-    if (!this.tableNumber.trim()) {
+    const resolvedTable =
+      this.tableNumber.trim() ||
+      (this.orderType === 'delivery'
+        ? 'DELIVERY'
+        : this.orderType === 'pickup'
+          ? 'PICKUP'
+          : '');
+    if (!resolvedTable) {
       this.error.set('Table number is required.');
+      return;
+    }
+    if (this.orderType === 'delivery' && !this.deliveryAddress.trim()) {
+      this.error.set('Delivery address is required for delivery orders.');
       return;
     }
     if (this.draftItems().length === 0) {
@@ -459,18 +579,24 @@ export class OrdersComponent {
     this.saving.set(true);
     try {
       await this.data.createOrder({
-        tableNumber: this.tableNumber.trim(),
+        tableNumber: resolvedTable,
         customerName: this.customerName.trim(),
         customerPhone: this.customerPhone.trim(),
         partySize: Math.max(1, Number(this.partySize) || 1),
         waiterName: this.waiterName.trim() || this.auth.displayName,
         notes: this.notes.trim(),
         items: this.draftItems(),
+        orderType: this.orderType,
+        deliveryAddress: this.deliveryAddress.trim(),
+        deliveryNotes: this.deliveryNotes.trim(),
+        source: 'staff',
       });
       this.notify.success('Order sent to kitchen.');
       this.tableNumber = '';
       this.customerName = '';
       this.customerPhone = '';
+      this.deliveryAddress = '';
+      this.deliveryNotes = '';
       this.partySize = 1;
       this.notes = '';
       this.draftItems.set([]);
@@ -484,7 +610,17 @@ export class OrdersComponent {
   }
 
   async markServed(orderId: string) {
-    await this.data.updateOrderStatus(orderId, 'served', null);
+    const order = this.orders().find((o) => o.id === orderId);
+    const shouldClaim =
+      !this.isOwner() &&
+      order &&
+      (!order.waiterName || order.waiterName.toLowerCase() === 'online');
+    await this.data.updateOrderStatus(
+      orderId,
+      'served',
+      null,
+      shouldClaim ? this.auth.displayName : undefined
+    );
     this.notify.info('Order marked as served.');
   }
 

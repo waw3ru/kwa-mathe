@@ -10,9 +10,12 @@ describe('OrdersComponent', () => {
   let orders$: BehaviorSubject<Order[]>;
   let menu$: BehaviorSubject<MenuItem[]>;
   let availableMenu$: BehaviorSubject<MenuItem[]>;
+  let isOwner$: BehaviorSubject<boolean>;
   let apiFetchSpy: jasmine.Spy;
   let createOrderSpy: jasmine.Spy;
   let updateOrderStatusSpy: jasmine.Spy;
+  let authDestroySpy: jasmine.Spy;
+  let dataDestroySpy: jasmine.Spy;
   let notifySpy: jasmine.SpyObj<NotifyService>;
   let router: Router;
 
@@ -54,6 +57,9 @@ describe('OrdersComponent', () => {
     orders$ = new BehaviorSubject<Order[]>([sampleOrder]);
     menu$ = new BehaviorSubject<MenuItem[]>([sampleMenu]);
     availableMenu$ = new BehaviorSubject<MenuItem[]>([sampleMenu]);
+    isOwner$ = new BehaviorSubject(true);
+    authDestroySpy = jasmine.createSpy('authNgOnDestroy');
+    dataDestroySpy = jasmine.createSpy('dataNgOnDestroy');
     apiFetchSpy = jasmine.createSpy('apiFetch').and.resolveTo({
       users: [
         {
@@ -97,7 +103,12 @@ describe('OrdersComponent', () => {
           provide: AuthService,
           useValue: {
             displayName: 'Alice',
+            isOwner$,
+            get isOwner() {
+              return isOwner$.value;
+            },
             apiFetch: apiFetchSpy,
+            ngOnDestroy: authDestroySpy,
           },
         },
         {
@@ -119,6 +130,7 @@ describe('OrdersComponent', () => {
             updateOrderStatus: updateOrderStatusSpy,
             orderTotal: (o: Order) =>
               o.items.reduce((s, i) => s + i.price * i.quantity, 0),
+            ngOnDestroy: dataDestroySpy,
           },
         },
         { provide: NotifyService, useValue: notifySpy },
@@ -179,12 +191,39 @@ describe('OrdersComponent', () => {
     expect(comp.draftItems()).toEqual([]);
   });
 
+  it('does not call apiFetch for waiters and scopes visible orders', async () => {
+    isOwner$.next(false);
+    orders$.next([
+      sampleOrder,
+      { ...sampleOrder, id: 'o2', waiterName: 'Other Waiter' },
+      { ...sampleOrder, id: 'o3', waiterName: 'Online' },
+    ]);
+
+    const fixture = TestBed.createComponent(OrdersComponent);
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(apiFetchSpy).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.visibleOrders().map((o) => o.id)).toEqual([
+      'o1',
+      'o3',
+    ]);
+
+    fixture.destroy();
+    expect(authDestroySpy).toHaveBeenCalled();
+    expect(dataDestroySpy).toHaveBeenCalled();
+  });
+
   it('marks order served, navigates to payments, filters status, and summarizes items', async () => {
     const navSpy = spyOn(router, 'navigate').and.resolveTo(true);
     const comp = TestBed.createComponent(OrdersComponent).componentInstance;
 
     await comp.markServed('o1');
-    expect(updateOrderStatusSpy).toHaveBeenCalledWith('o1', 'served', null);
+    expect(updateOrderStatusSpy).toHaveBeenCalledWith(
+      'o1',
+      'served',
+      null,
+      undefined
+    );
 
     comp.goToPay('o1');
     expect(navSpy).toHaveBeenCalledWith(['/payments'], {

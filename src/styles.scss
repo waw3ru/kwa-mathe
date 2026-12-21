@@ -3,8 +3,11 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
   --background: 40 20% 97%;
   --foreground: 150 20% 10%;
+  --page-title: 147 35% 17%;
+  --page-subtitle: 147 16% 32%;
   --card: 0 0% 100%;
   --card-foreground: 150 20% 10%;
   --popover: 0 0% 100%;
@@ -36,8 +39,11 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: 150 14% 8%;
   --foreground: 45 20% 93%;
+  --page-title: 147 35% 17%;
+  --page-subtitle: 147 18% 28%;
   --card: 150 12% 11%;
   --card-foreground: 45 20% 93%;
   --popover: 150 12% 12%;
@@ -97,6 +103,16 @@ p {
 }
 
 @layer components {
+  .ui-page-title {
+    color: hsl(var(--page-title));
+    font-family: var(--font-display);
+  }
+  .ui-page-subtitle {
+    color: hsl(var(--page-subtitle));
+  }
+  .ui-section-title {
+    color: hsl(var(--page-title));
+  }
   .ui-card {
     @apply bg-card text-card-foreground rounded-2xl border;
   }
@@ -171,10 +187,20 @@ p {
     background: hsl(145 55% 90%);
     color: hsl(150 55% 26%);
   }
-  .ui-badge.served {
+  .ui-badge.served,
+  .ui-badge.assigned {
     background: hsl(265 45% 92%);
     color: hsl(265 40% 36%);
   }
+  .ui-badge.picked_up {
+    background: hsl(195 75% 90%);
+    color: hsl(195 65% 26%);
+  }
+  .ui-badge.in_transit {
+    background: hsl(214 90% 92%);
+    color: hsl(216 60% 34%);
+  }
+  .ui-badge.delivered,
   .ui-badge.completed,
   .ui-badge.paid,
   .ui-badge.reconciled,
@@ -203,6 +229,7 @@ p {
     color: hsl(214 90% 78%);
   }
   .dark .ui-badge.ready,
+  .dark .ui-badge.delivered,
   .dark .ui-badge.completed,
   .dark .ui-badge.paid,
   .dark .ui-badge.reconciled,
@@ -210,7 +237,16 @@ p {
     background: hsl(145 35% 18%);
     color: hsl(145 55% 72%);
   }
-  .dark .ui-badge.served {
+  .dark .ui-badge.picked_up {
+    background: hsl(195 45% 20%);
+    color: hsl(195 85% 76%);
+  }
+  .dark .ui-badge.in_transit {
+    background: hsl(216 45% 22%);
+    color: hsl(214 90% 78%);
+  }
+  .dark .ui-badge.served,
+  .dark .ui-badge.assigned {
     background: hsl(265 30% 22%);
     color: hsl(265 55% 80%);
   }

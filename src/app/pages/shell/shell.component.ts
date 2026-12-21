@@ -1,4 +1,5 @@
 import { NgClass } from '@angular/common';
+import type { OnDestroy } from '@angular/core';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -24,6 +25,7 @@ import {
   LucideSettings,
   LucideShoppingCart,
   LucideStar,
+  LucideTruck,
   LucideUtensilsCrossed,
   LucideX,
 } from '@lucide/angular';
@@ -341,7 +343,7 @@ interface NavItem {
     </div>
   `,
 })
-export class ShellComponent {
+export class ShellComponent implements OnDestroy {
   readonly auth = inject(AuthService);
   readonly notify = inject(NotifyService);
   readonly theme = inject(ThemeService);
@@ -389,6 +391,13 @@ export class ShellComponent {
       roles: ['owner', 'waiter'],
     },
     {
+      label: 'Deliveries',
+      shortLabel: 'Deliver',
+      path: '/deliveries',
+      icon: LucideTruck,
+      roles: ['owner', 'waiter'],
+    },
+    {
       label: 'Kitchen',
       shortLabel: 'Kitchen',
       path: '/kitchen',
@@ -425,12 +434,19 @@ export class ShellComponent {
     },
   ];
 
-  readonly navItems = computed(() =>
-    this.allNav.filter((n) => n.roles.includes(this.role()))
-  );
+  readonly navItems = computed(() => {
+    const role = this.role();
+    if (role === 'anonymous') return [];
+    return this.allNav.filter((n) => n.roles.includes(role));
+  });
 
   constructor() {
     void this.bootstrap();
+  }
+
+  ngOnDestroy() {
+    this.auth.ngOnDestroy();
+    this.data.ngOnDestroy();
   }
 
   private async bootstrap() {
@@ -458,6 +474,7 @@ export class ShellComponent {
   }
 
   async logout() {
+    this.data.clearPrivateData();
     await this.auth.signOut();
     await this.router.navigateByUrl('/login');
   }

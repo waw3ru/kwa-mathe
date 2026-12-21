@@ -14,11 +14,20 @@ interface MockTableResponse {
 describe('DataService', () => {
   let service: DataService;
   let notifySpy: jasmine.SpyObj<NotifyService>;
-  let authStub: { init: jasmine.Spy; isOwner: boolean };
+  let authStub: {
+    init: jasmine.Spy;
+    user: { id: string } | null;
+    isOwner: boolean;
+    isWaiter: boolean;
+    isChef: boolean;
+    displayName: string;
+  };
   let tableResponses: Record<string, MockTableResponse>;
   let upsertSpy: jasmine.Spy;
+  let insertSpy: jasmine.Spy;
   let deleteSpy: jasmine.Spy;
   let fromSpy: jasmine.Spy;
+  let rpcSpy: jasmine.Spy;
 
   const sampleMenuRow = {
     id: 'm1',
@@ -56,6 +65,27 @@ describe('DataService', () => {
     updated_at: '2026-01-01T10:15:00.000Z',
   };
 
+  const sampleDeliveryRow = {
+    id: 'd1',
+    order_id: 'o1',
+    tracking_code: 'KM-ABC123',
+    customer_name: 'Jane',
+    customer_phone: '0700000000',
+    delivery_address: 'Moi Ave, Nairobi',
+    delivery_notes: 'Ring bell',
+    rider_name: 'Rider 1',
+    rider_phone: '0722000000',
+    status: 'pending',
+    eta_minutes: 25,
+    delivery_fee: 200,
+    current_location: '',
+    tracking_history: [],
+    dispatched_at: null,
+    delivered_at: null,
+    created_at: '2026-01-01T10:05:00.000Z',
+    updated_at: '2026-01-01T10:05:00.000Z',
+  };
+
   const samplePaymentRow = {
     id: 'p1',
     order_id: 'o1',
@@ -80,11 +110,15 @@ describe('DataService', () => {
   const sampleFeedbackRow = {
     id: 'f1',
     order_id: 'o1',
+    delivery_id: 'd1',
     food_rating: 5,
     service_rating: 4,
+    delivery_rating: 5,
     chef_name: 'Chef A',
     waiter_name: 'Waiter 1',
+    rider_name: 'Rider 1',
     comment: 'Great!',
+    source: 'staff',
     created_at: '2026-01-01T10:30:00.000Z',
   };
 
@@ -99,9 +133,11 @@ describe('DataService', () => {
         }
         void col;
         void val;
-        return Promise.resolve(response());
+        return builder;
       },
       upsert: (payload: Record<string, unknown>) => upsertSpy(table, payload),
+      insert: (payload: Record<string, unknown>) => insertSpy(table, payload),
+      limit: () => Promise.resolve(response()),
       delete: () => ({
         eq: (col: string, id: string) => deleteSpy(table, col, id),
       }),
@@ -124,7 +160,10 @@ describe('DataService', () => {
         DataService,
         { provide: NotifyService, useValue: notifySpy },
         { provide: AuthService, useValue: authStub },
-        { provide: SupabaseService, useValue: { client: { from: fromSpy } } },
+        {
+          provide: SupabaseService,
+          useValue: { client: { from: fromSpy, rpc: rpcSpy } },
+        },
       ],
     });
     service = TestBed.inject(DataService);
@@ -135,6 +174,7 @@ describe('DataService', () => {
     tableResponses = {
       menu_items: { data: [sampleMenuRow], error: null },
       orders: { data: [sampleOrderRow], error: null },
+      deliveries: { data: [sampleDeliveryRow], error: null },
       payments: { data: [samplePaymentRow], error: null },
       feedback: { data: [sampleFeedbackRow], error: null },
     };
@@ -146,10 +186,18 @@ describe('DataService', () => {
     ]);
     authStub = {
       init: jasmine.createSpy('init').and.resolveTo(),
+      user: { id: 'owner-1' },
       isOwner: true,
+      isWaiter: false,
+      isChef: false,
+      displayName: 'Owner',
     };
     upsertSpy = jasmine.createSpy('upsert').and.resolveTo({ error: null });
+    insertSpy = jasmine.createSpy('insert').and.resolveTo({ error: null });
     deleteSpy = jasmine.createSpy('delete').and.resolveTo({ error: null });
+    rpcSpy = jasmine
+      .createSpy('rpc')
+      .and.resolveTo({ data: null, error: null });
     fromSpy = jasmine
       .createSpy('from')
       .and.callFake((table: string) => createBuilder(table));
@@ -185,23 +233,206 @@ describe('DataService', () => {
     expect(service.availableMenu).toEqual(cachedMenu);
   });
 
-  it('awaits auth.init() and queries feedback only for owners', async () => {
+  it('awaits auth.init() and enforces RBAC table queries by role', async () => {
     await service.refreshAll();
 
     expect(authStub.init).toHaveBeenCalled();
     expect(fromSpy).toHaveBeenCalledWith('feedback');
+    expect(fromSpy).toHaveBeenCalledWith('deliveries');
     expect(service.menu.length).toBe(1);
     expect(service.orders.length).toBe(1);
+    expect(service.deliveries.length).toBe(1);
     expect(service.payments.length).toBe(1);
     expect(service.feedback.length).toBe(1);
     expect(service.loading).toBeFalse();
 
+    // Chef only queries menu_items & orders and clears private slices
     fromSpy.calls.reset();
     authStub.isOwner = false;
+    authStub.isChef = true;
     await service.refreshAll();
+    expect(fromSpy).toHaveBeenCalledWith('orders');
+    expect(fromSpy).not.toHaveBeenCalledWith('payments');
+    expect(fromSpy).not.toHaveBeenCalledWith('deliveries');
     expect(fromSpy).not.toHaveBeenCalledWith('feedback');
-    // existing cached feedback is not wiped
-    expect(service.feedback.length).toBe(1);
+    expect(service.payments.length).toBe(0);
+    expect(service.deliveries.length).toBe(0);
+    expect(service.feedback.length).toBe(0);
+
+    // Anonymous only queries menu_items and clears all private slices
+    fromSpy.calls.reset();
+    authStub.user = null;
+    authStub.isChef = false;
+    await service.refreshAll();
+    expect(fromSpy).toHaveBeenCalledWith('menu_items');
+    expect(fromSpy).not.toHaveBeenCalledWith('orders');
+    expect(service.orders.length).toBe(0);
+  });
+
+  it('creates, updates, tracks deliveries, and matches feedback', async () => {
+    await service.refreshAll();
+    const order = service.getOrder('o1') as Order;
+    expect(service.feedbackForDelivery('d1')?.id).toBe('f1');
+
+    upsertSpy.calls.reset();
+    await service.createDelivery({
+      order,
+      deliveryAddress: 'Westlands',
+      riderName: 'Bob',
+      deliveryFee: 250,
+    });
+    expect(upsertSpy).toHaveBeenCalledWith(
+      'deliveries',
+      jasmine.objectContaining({
+        order_id: 'o1',
+        delivery_address: 'Westlands',
+        rider_name: 'Bob',
+        status: 'assigned',
+      })
+    );
+
+    upsertSpy.calls.reset();
+    await service.updateDelivery('d1', {
+      status: 'in_transit',
+      currentLocation: 'CBD',
+      note: '5 mins away',
+    });
+    expect(upsertSpy).toHaveBeenCalledWith(
+      'deliveries',
+      jasmine.objectContaining({
+        id: 'd1',
+        status: 'in_transit',
+        current_location: 'CBD',
+      })
+    );
+  });
+
+  it('places, traces, and submits feedback for public orders via RPC', async () => {
+    rpcSpy.and.callFake(async (fn: string) => {
+      if (fn === 'place_public_order') {
+        return {
+          data: {
+            tracking_code: 'KM-PUB123',
+            order: { ...sampleOrderRow, tracking_code: 'KM-PUB123' },
+            delivery: { ...sampleDeliveryRow, tracking_code: 'KM-PUB123' },
+          },
+          error: null,
+        };
+      }
+      if (fn === 'trace_public_order') {
+        return {
+          data: {
+            order: { ...sampleOrderRow, tracking_code: 'KM-PUB123' },
+            delivery: { ...sampleDeliveryRow, tracking_code: 'KM-PUB123' },
+            has_feedback: false,
+          },
+          error: null,
+        };
+      }
+      return { data: {}, error: null };
+    });
+
+    const placed = await service.placePublicOrder({
+      orderType: 'delivery',
+      customerName: 'Jane',
+      customerPhone: '0700000000',
+      deliveryAddress: 'Moi Ave',
+      items: [
+        {
+          menuItemId: 'm1',
+          name: 'Nyama Choma',
+          price: 900,
+          quantity: 1,
+          chefName: 'Chef A',
+        },
+      ],
+    });
+    expect(placed.trackingCode).toBe('KM-PUB123');
+    expect(service.getRecentPublicTrackingCodes()[0].trackingCode).toBe(
+      'KM-PUB123'
+    );
+
+    const trace = await service.tracePublicOrder('KM-PUB123');
+    expect(trace?.order.trackingCode).toBe('KM-PUB123');
+    expect(trace?.delivery?.id).toBe('d1');
+
+    await service.submitPublicFeedback({
+      trackingCode: 'KM-PUB123',
+      foodRating: 5,
+      serviceRating: 4,
+      deliveryRating: 5,
+      comment: 'Fast delivery',
+    });
+    expect(rpcSpy).toHaveBeenCalledWith(
+      'submit_public_feedback',
+      jasmine.objectContaining({
+        p_tracking_code: 'KM-PUB123',
+        p_delivery_rating: 5,
+      })
+    );
+  });
+
+  it('falls back to direct table inserts when RPC is missing from schema cache', async () => {
+    rpcSpy.and.resolveTo({
+      data: null,
+      error: {
+        code: 'PGRST202',
+        message:
+          'Could not find the function public.place_public_order in the schema cache',
+      },
+    });
+
+    const placed = await service.placePublicOrder({
+      orderType: 'delivery',
+      customerName: 'Jane',
+      customerPhone: '0700000000',
+      deliveryAddress: 'Moi Ave',
+      items: [
+        {
+          menuItemId: 'm1',
+          name: 'Nyama Choma',
+          price: 900,
+          quantity: 1,
+          chefName: 'Chef A',
+        },
+      ],
+    });
+    expect(placed.trackingCode).toMatch(/^KM-/);
+    expect(insertSpy).toHaveBeenCalledWith(
+      'orders',
+      jasmine.objectContaining({
+        customer_name: 'Jane',
+        source: 'public',
+      })
+    );
+    expect(insertSpy).toHaveBeenCalledWith(
+      'deliveries',
+      jasmine.objectContaining({ delivery_address: 'Moi Ave' })
+    );
+
+    insertSpy.and.resolveTo({
+      error: {
+        code: '42501',
+        message:
+          'new row violates row-level security policy for table "orders"',
+      },
+    });
+    await expectAsync(
+      service.placePublicOrder({
+        orderType: 'pickup',
+        customerName: 'Jane',
+        customerPhone: '0700000000',
+        items: [
+          {
+            menuItemId: 'm1',
+            name: 'Nyama Choma',
+            price: 900,
+            quantity: 1,
+            chefName: 'Chef A',
+          },
+        ],
+      })
+    ).toBeRejectedWithError(/supabase\/schema\.sql/);
   });
 
   it('falls back to cache when offline during refreshAll', async () => {
@@ -474,7 +705,7 @@ describe('DataService', () => {
     expect(notifySpy.success).toHaveBeenCalledWith('Offline changes synced.');
   });
 
-  it('updates online$ on offline/online window events and cleans up on destroy', () => {
+  it('updates online$ on offline/online window events, cleans up on destroy, and re-attaches on refreshAll', async () => {
     const onlineStates: boolean[] = [];
     const sub = service.online$.subscribe((v) => onlineStates.push(v));
 
@@ -486,7 +717,11 @@ describe('DataService', () => {
     // listener removed, so remains false
     expect(service.online).toBeFalse();
 
-    expect(onlineStates).toEqual([true, false]);
+    await service.refreshAll();
+    window.dispatchEvent(new Event('online'));
+    expect(service.online).toBeTrue();
+
+    expect(onlineStates).toEqual([true, false, true]);
     sub.unsubscribe();
   });
 });

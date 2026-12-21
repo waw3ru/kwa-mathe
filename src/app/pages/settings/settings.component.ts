@@ -1,3 +1,4 @@
+import type { OnDestroy } from '@angular/core';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -34,17 +35,12 @@ interface ManagedUser {
     <div class="space-y-4">
       <div>
         <p
-          class="text-xs font-semibold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]"
+          class="ui-page-subtitle text-xs font-semibold uppercase tracking-[0.16em]"
         >
           Owner
         </p>
-        <h1
-          class="mt-1 text-2xl font-bold"
-          style="font-family:var(--font-display)"
-        >
-          Settings
-        </h1>
-        <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+        <h1 class="ui-page-title mt-1 text-2xl font-bold">Settings</h1>
+        <p class="ui-page-subtitle mt-1 text-sm">
           Configure your brand, team, and connections.
         </p>
       </div>
@@ -67,147 +63,200 @@ interface ManagedUser {
       </div>
 
       @if (tab === 'Team') {
-        <div class="ui-card p-4 space-y-4">
-          <div class="text-sm font-semibold">Invite staff member</div>
-          <div class="grid grid-cols-1 gap-3">
-            <div>
-              <label class="ui-label" for="st-name">Full name</label>
-              <input
-                id="st-name"
-                class="ui-input"
-                [(ngModel)]="inviteName"
-                placeholder="e.g. Jane Wanjiku"
-              />
+        <div class="grid gap-4 lg:grid-cols-[1fr_22rem] lg:items-start">
+          <div class="ui-card space-y-3 p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <h2 class="ui-section-title text-sm font-semibold">
+                  Team members
+                </h2>
+                <span class="ui-badge">{{ users().length }}</span>
+              </div>
+              <button
+                class="ui-btn-secondary !px-3 !py-2 text-xs"
+                type="button"
+                (click)="loadUsers()"
+                [disabled]="usersLoading()"
+              >
+                {{ usersLoading() ? 'Loading…' : 'Refresh' }}
+              </button>
             </div>
-            <div>
-              <label class="ui-label" for="st-email">Email</label>
-              <input
-                id="st-email"
-                class="ui-input"
-                type="email"
-                [(ngModel)]="inviteEmail"
-                placeholder="name@example.com"
-              />
-            </div>
-            <div>
-              <label class="ui-label" for="st-role">Role</label>
-              <mathe-search-select
-                [options]="roleOptions"
-                [ngModel]="inviteRole"
-                (ngModelChange)="setInviteRole($event)"
-                placeholder="Choose a role"
-              />
-            </div>
-          </div>
-          <p class="text-xs text-[hsl(var(--muted-foreground))]">
-            An email invite will be sent. The user will set their password on
-            first login.
-          </p>
-          @if (teamError()) {
-            <div
-              class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-            >
-              {{ teamError() }}
-            </div>
-          }
-          <button
-            class="ui-btn w-full"
-            type="button"
-            (click)="invite()"
-            [disabled]="teamLoading()"
-          >
-            {{ teamLoading() ? 'Sending invite…' : 'Send invite' }}
-          </button>
-        </div>
 
-        <div class="ui-card p-4">
-          <div class="mb-3 flex items-center justify-between">
-            <div class="text-sm font-semibold">Team members</div>
+            <div>
+              <label class="sr-only" for="st-user-search">
+                Search team members
+              </label>
+              <input
+                id="st-user-search"
+                type="search"
+                class="ui-input"
+                [ngModel]="userSearch()"
+                (ngModelChange)="userSearch.set($event); userPage.set(1)"
+                placeholder="Search by name, email, role, or status…"
+              />
+            </div>
+
+            @if (usersError()) {
+              <div
+                role="alert"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              >
+                <span class="min-w-0 flex-1">{{ usersError() }}</span>
+                <button
+                  type="button"
+                  class="shrink-0 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                  (click)="loadUsers()"
+                >
+                  Retry
+                </button>
+              </div>
+            }
+
+            @if (usersLoading() && users().length === 0) {
+              <p class="py-4 text-sm text-[hsl(var(--muted-foreground))]">
+                Loading team members…
+              </p>
+            } @else if (filteredUsers().length === 0 && !usersError()) {
+              <p class="py-4 text-sm text-[hsl(var(--muted-foreground))]">
+                @if (userSearch().trim()) {
+                  No team members match "{{ userSearch().trim() }}".
+                } @else {
+                  No staff users yet.
+                }
+              </p>
+            } @else if (filteredUsers().length > 0) {
+              <div class="space-y-3">
+                @for (u of pagedUsers(); track u.id) {
+                  <div class="rounded-2xl border p-3">
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="min-w-0">
+                        <div class="truncate text-sm font-semibold">
+                          {{ u.name || 'Unnamed' }}
+                        </div>
+                        <div
+                          class="truncate text-xs text-[hsl(var(--muted-foreground))]"
+                        >
+                          {{ u.email }}
+                        </div>
+                      </div>
+                      <span class="ui-badge" [class]="u.status">{{
+                        u.status
+                      }}</span>
+                    </div>
+                    <div class="mt-3 grid grid-cols-2 gap-2">
+                      <div>
+                        <label class="ui-label" [attr.for]="'role-' + u.id"
+                          >Role</label
+                        >
+                        <mathe-search-select
+                          [inputId]="'role-' + u.id"
+                          [options]="roleOptions"
+                          [ngModel]="u.role ?? 'waiter'"
+                          (ngModelChange)="updateUser(u, { role: $event })"
+                          placeholder="Role"
+                        />
+                      </div>
+                      <div>
+                        <label class="ui-label" [attr.for]="'status-' + u.id"
+                          >Status</label
+                        >
+                        <mathe-search-select
+                          [inputId]="'status-' + u.id"
+                          [options]="statusOptions"
+                          [ngModel]="u.status"
+                          (ngModelChange)="updateUser(u, { status: $event })"
+                          placeholder="Status"
+                        />
+                      </div>
+                    </div>
+                    <div class="mt-3 flex items-center justify-between gap-3">
+                      <label class="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          [ngModel]="u.on_leave"
+                          (ngModelChange)="updateUser(u, { on_leave: $event })"
+                        />
+                        <span>On leave</span>
+                      </label>
+                      <button
+                        class="text-xs font-semibold text-red-600"
+                        type="button"
+                        (click)="fireUser(u)"
+                      >
+                        Mark fired
+                      </button>
+                    </div>
+                  </div>
+                }
+              </div>
+              <mathe-pagination
+                [page]="userPage()"
+                [total]="filteredUsers().length"
+                [pageSize]="userPageSize"
+                (pageChange)="userPage.set($event)"
+              />
+            }
+            <p class="text-[11px] text-[hsl(var(--muted-foreground))]">
+              "Mark fired" soft-deletes a user and revokes access.
+            </p>
+          </div>
+
+          <div class="ui-card space-y-4 p-4">
+            <h2 class="ui-section-title text-sm font-semibold">
+              Invite staff member
+            </h2>
+            <div class="grid grid-cols-1 gap-3">
+              <div>
+                <label class="ui-label" for="st-name">Full name</label>
+                <input
+                  id="st-name"
+                  class="ui-input"
+                  [(ngModel)]="inviteName"
+                  placeholder="e.g. Jane Wanjiku"
+                />
+              </div>
+              <div>
+                <label class="ui-label" for="st-email">Email</label>
+                <input
+                  id="st-email"
+                  class="ui-input"
+                  type="email"
+                  [(ngModel)]="inviteEmail"
+                  placeholder="name@example.com"
+                />
+              </div>
+              <div>
+                <label class="ui-label" for="st-role">Role</label>
+                <mathe-search-select
+                  inputId="st-role"
+                  [options]="roleOptions"
+                  [ngModel]="inviteRole"
+                  (ngModelChange)="setInviteRole($event)"
+                  placeholder="Choose a role"
+                />
+              </div>
+            </div>
+            <p class="text-xs text-[hsl(var(--muted-foreground))]">
+              An email invite will be sent. The user will set their password on
+              first login.
+            </p>
+            @if (teamError()) {
+              <div
+                role="alert"
+                class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              >
+                {{ teamError() }}
+              </div>
+            }
             <button
-              class="ui-btn-secondary !px-3 !py-2 text-xs"
+              class="ui-btn w-full"
               type="button"
-              (click)="loadUsers()"
+              (click)="invite()"
+              [disabled]="teamLoading()"
             >
-              Refresh
+              {{ teamLoading() ? 'Sending invite…' : 'Send invite' }}
             </button>
           </div>
-          @if (users().length === 0) {
-            <p class="text-sm text-[hsl(var(--muted-foreground))]">
-              No staff users yet.
-            </p>
-          } @else {
-            <div class="space-y-3">
-              @for (u of pagedUsers(); track u.id) {
-                <div class="rounded-2xl border p-3">
-                  <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0">
-                      <div class="truncate text-sm font-semibold">
-                        {{ u.name || 'Unnamed' }}
-                      </div>
-                      <div
-                        class="truncate text-xs text-[hsl(var(--muted-foreground))]"
-                      >
-                        {{ u.email }}
-                      </div>
-                    </div>
-                    <span class="ui-badge" [class]="u.status">{{
-                      u.status
-                    }}</span>
-                  </div>
-                  <div class="mt-3 grid grid-cols-2 gap-2">
-                    <div>
-                      <label class="ui-label" [attr.for]="'role-' + u.id"
-                        >Role</label
-                      >
-                      <mathe-search-select
-                        [options]="roleOptions"
-                        [ngModel]="u.role ?? 'waiter'"
-                        (ngModelChange)="updateUser(u, { role: $event })"
-                        placeholder="Role"
-                      />
-                    </div>
-                    <div>
-                      <label class="ui-label" [attr.for]="'status-' + u.id"
-                        >Status</label
-                      >
-                      <mathe-search-select
-                        [options]="statusOptions"
-                        [ngModel]="u.status"
-                        (ngModelChange)="updateUser(u, { status: $event })"
-                        placeholder="Status"
-                      />
-                    </div>
-                  </div>
-                  <div class="mt-3 flex items-center justify-between gap-3">
-                    <label class="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        [ngModel]="u.on_leave"
-                        (ngModelChange)="updateUser(u, { on_leave: $event })"
-                      />
-                      <span>On leave</span>
-                    </label>
-                    <button
-                      class="text-xs font-semibold text-red-600"
-                      type="button"
-                      (click)="fireUser(u)"
-                    >
-                      Mark fired
-                    </button>
-                  </div>
-                </div>
-              }
-            </div>
-            <mathe-pagination
-              [page]="userPage()"
-              [total]="users().length"
-              [pageSize]="userPageSize"
-              (pageChange)="userPage.set($event)"
-            />
-          }
-          <p class="mt-3 text-[11px] text-[hsl(var(--muted-foreground))]">
-            "Delete" marks a user as fired (soft delete).
-          </p>
         </div>
       }
 
@@ -428,7 +477,7 @@ interface ManagedUser {
     </div>
   `,
 })
-export class SettingsComponent {
+export class SettingsComponent implements OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly notify = inject(NotifyService);
   private readonly storage = inject(StorageService);
@@ -460,13 +509,25 @@ export class SettingsComponent {
   inviteRole: 'waiter' | 'chef' = 'waiter';
   readonly teamLoading = signal(false);
   readonly teamError = signal('');
+  readonly usersLoading = signal(false);
+  readonly usersError = signal('');
+  readonly userSearch = signal('');
   readonly users = signal<ManagedUser[]>([]);
   readonly uploadingLogo = signal(false);
   readonly userPage = signal(1);
   readonly userPageSize = 6;
+  readonly filteredUsers = computed(() => {
+    const q = this.userSearch().trim().toLowerCase();
+    if (!q) return this.users();
+    return this.users().filter((u) => {
+      const haystack =
+        `${u.name} ${u.email} ${u.role ?? ''} ${u.status}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  });
   readonly pagedUsers = computed(() => {
     const start = (this.userPage() - 1) * this.userPageSize;
-    return this.users().slice(start, start + this.userPageSize);
+    return this.filteredUsers().slice(start, start + this.userPageSize);
   });
 
   brand = { ...this.theme.current };
@@ -475,19 +536,35 @@ export class SettingsComponent {
     void this.loadUsers();
   }
 
+  ngOnDestroy() {
+    this.auth.ngOnDestroy();
+    this.data.ngOnDestroy();
+  }
+
   async loadUsers() {
-    this.teamError.set('');
+    this.usersError.set('');
+    this.usersLoading.set(true);
     try {
-      const res = await this.auth.apiFetch<{ users: ManagedUser[] }>('/users');
-      this.users.set(res.users || []);
+      const res = await this.auth.apiFetch<
+        { users?: ManagedUser[]; data?: ManagedUser[] } | ManagedUser[]
+      >('/users');
+      const list = Array.isArray(res)
+        ? res
+        : Array.isArray(res?.users)
+          ? res.users
+          : Array.isArray(res?.data)
+            ? res.data
+            : [];
+      this.users.set(list);
       this.userPage.set(1);
     } catch (e: unknown) {
-      // API may not be running; show message but don't break page
-      this.teamError.set(
+      this.usersError.set(
         e instanceof Error
           ? e.message
           : 'Could not load users. Check the admin-users function.'
       );
+    } finally {
+      this.usersLoading.set(false);
     }
   }
 

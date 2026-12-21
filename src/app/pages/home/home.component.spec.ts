@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 
-import type { MenuItem, Order, Payment } from '../../../common';
+import type { Delivery, MenuItem, Order, Payment } from '../../../common';
 import { AuthService, DataService, ThemeService } from '../../services';
 import { HomeComponent } from './home.component';
 
@@ -12,9 +12,12 @@ describe('HomeComponent', () => {
   let isChef$: BehaviorSubject<boolean>;
   let isWaiter$: BehaviorSubject<boolean>;
   let orders$: BehaviorSubject<Order[]>;
+  let deliveries$: BehaviorSubject<Delivery[]>;
   let availableMenu$: BehaviorSubject<MenuItem[]>;
   let payments$: BehaviorSubject<Payment[]>;
   let pendingCount$: BehaviorSubject<number>;
+  let authDestroySpy: jasmine.Spy;
+  let dataDestroySpy: jasmine.Spy;
 
   beforeEach(() => {
     displayName$ = new BehaviorSubject('Alice');
@@ -113,6 +116,9 @@ describe('HomeComponent', () => {
       },
     ]);
     pendingCount$ = new BehaviorSubject(2);
+    deliveries$ = new BehaviorSubject<Delivery[]>([]);
+    authDestroySpy = jasmine.createSpy('authNgOnDestroy');
+    dataDestroySpy = jasmine.createSpy('dataNgOnDestroy');
 
     TestBed.configureTestingModule({
       imports: [HomeComponent],
@@ -137,17 +143,22 @@ describe('HomeComponent', () => {
             get isWaiter() {
               return isWaiter$.value;
             },
+            ngOnDestroy: authDestroySpy,
           },
         },
         {
           provide: DataService,
           useValue: {
             orders$,
+            deliveries$,
             availableMenu$,
             payments$,
             pendingCount$,
             get orders() {
               return orders$.value;
+            },
+            get deliveries() {
+              return deliveries$.value;
             },
             get availableMenu() {
               return availableMenu$.value;
@@ -158,6 +169,7 @@ describe('HomeComponent', () => {
             get pendingCount() {
               return pendingCount$.value;
             },
+            ngOnDestroy: dataDestroySpy,
           },
         },
         { provide: ThemeService, useValue: {} },
@@ -176,24 +188,34 @@ describe('HomeComponent', () => {
     expect(comp.pendingCount()).toBe(2);
   });
 
-  it('returns role-appropriate greetings and quick action links', () => {
+  it('returns role-appropriate greetings, quick action links, dark-green page title class, and calls service ngOnDestroy', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     const comp = fixture.componentInstance;
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
 
+    expect(
+      el.querySelector('h1')?.classList.contains('ui-page-title')
+    ).toBeTrue();
     expect(comp.greeting()).toContain('business');
     expect(el.textContent).toContain('Dashboard');
+    expect(el.textContent).toContain('Deliveries');
 
     isOwner$.next(false);
     isChef$.next(true);
     fixture.detectChanges();
     expect(comp.greeting()).toContain('kitchen');
     expect(el.textContent).not.toContain('Dashboard');
+    expect(el.textContent).not.toContain('Deliveries');
 
     isChef$.next(false);
     isWaiter$.next(true);
     fixture.detectChanges();
     expect(comp.greeting()).toContain('Take orders');
+    expect(el.textContent).toContain('Deliveries');
+
+    fixture.destroy();
+    expect(authDestroySpy).toHaveBeenCalled();
+    expect(dataDestroySpy).toHaveBeenCalled();
   });
 });

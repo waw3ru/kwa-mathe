@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import type { OnDestroy } from '@angular/core';
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -14,17 +15,12 @@ import { DataService, NotifyService } from '../../services';
     <div class="space-y-4">
       <div>
         <p
-          class="text-xs font-semibold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]"
+          class="ui-page-subtitle text-xs font-semibold uppercase tracking-[0.16em]"
         >
           Kitchen
         </p>
-        <h1
-          class="mt-1 text-2xl font-bold"
-          style="font-family:var(--font-display)"
-        >
-          Order queue
-        </h1>
-        <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+        <h1 class="ui-page-title mt-1 text-2xl font-bold">Order queue</h1>
+        <p class="ui-page-subtitle mt-1 text-sm">
           Update preparation status and set ETAs for waiters.
         </p>
       </div>
@@ -58,11 +54,17 @@ import { DataService, NotifyService } from '../../services';
             <div class="ui-card p-4">
               <div class="flex items-start justify-between gap-3">
                 <div>
-                  <div class="font-semibold">
-                    Table {{ o.tableNumber }}
+                  <div class="flex flex-wrap items-center gap-2 font-semibold">
+                    @if (o.orderType === 'delivery') {
+                      <span class="ui-badge in_transit">Delivery</span>
+                    } @else if (o.orderType === 'pickup') {
+                      <span class="ui-badge assigned">Pickup</span>
+                    } @else {
+                      <span>Table {{ o.tableNumber }}</span>
+                    }
                     <span
                       class="text-xs font-normal text-[hsl(var(--muted-foreground))]"
-                      >#{{ o.id.slice(-6) }}</span
+                      >{{ o.trackingCode || '#' + o.id.slice(-6) }}</span
                     >
                   </div>
                   <div class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
@@ -155,7 +157,7 @@ import { DataService, NotifyService } from '../../services';
     </div>
   `,
 })
-export class KitchenComponent {
+export class KitchenComponent implements OnDestroy {
   readonly data = inject(DataService);
   private readonly notify = inject(NotifyService);
   readonly orders = toSignal(this.data.orders$, {
@@ -169,6 +171,10 @@ export class KitchenComponent {
     { value: 'all', label: 'All active' },
   ];
   activeTab: OrderStatus | 'all' = 'pending';
+
+  ngOnDestroy() {
+    this.data.ngOnDestroy();
+  }
 
   readonly active = computed(() =>
     this.orders().filter((o) =>

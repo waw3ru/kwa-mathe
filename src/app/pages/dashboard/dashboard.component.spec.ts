@@ -1,14 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { BehaviorSubject } from 'rxjs';
 
-import type { Feedback, Order, Payment } from '../../../common';
+import type { Delivery, Feedback, Order, Payment } from '../../../common';
 import { DataService, ThemeService } from '../../services';
 import { DashboardComponent } from './dashboard.component';
 
 describe('DashboardComponent', () => {
   let orders$: BehaviorSubject<Order[]>;
+  let deliveries$: BehaviorSubject<Delivery[]>;
   let payments$: BehaviorSubject<Payment[]>;
   let feedback$: BehaviorSubject<Feedback[]>;
+  let dataDestroySpy: jasmine.Spy;
 
   beforeEach(() => {
     orders$ = new BehaviorSubject<Order[]>([
@@ -139,14 +141,41 @@ describe('DashboardComponent', () => {
       },
     ]);
 
+    deliveries$ = new BehaviorSubject<Delivery[]>([
+      {
+        id: 'd1',
+        orderId: 'o1',
+        trackingCode: 'KM-111111',
+        customerName: 'A',
+        customerPhone: '',
+        deliveryAddress: 'Nairobi',
+        deliveryNotes: '',
+        riderName: 'R1',
+        riderPhone: '',
+        status: 'in_transit',
+        etaMinutes: 15,
+        deliveryFee: 200,
+        currentLocation: 'CBD',
+        trackingHistory: [],
+        dispatchedAt: 1,
+        deliveredAt: null,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    dataDestroySpy = jasmine.createSpy('dataNgOnDestroy');
+
     feedback$ = new BehaviorSubject<Feedback[]>([
       {
         id: 'f1',
         orderId: 'o3',
+        deliveryId: 'd1',
         foodRating: 5,
         serviceRating: 4,
+        deliveryRating: 4,
         chefName: 'C1',
         waiterName: 'W1',
+        riderName: 'R1',
         comment: '',
         createdAt: 1,
       },
@@ -169,10 +198,14 @@ describe('DashboardComponent', () => {
           provide: DataService,
           useValue: {
             orders$,
+            deliveries$,
             payments$,
             feedback$,
             get orders() {
               return orders$.value;
+            },
+            get deliveries() {
+              return deliveries$.value;
             },
             get payments() {
               return payments$.value;
@@ -182,6 +215,7 @@ describe('DashboardComponent', () => {
             },
             orderTotal: (o: Order) =>
               o.items.reduce((s, i) => s + i.price * i.quantity, 0),
+            ngOnDestroy: dataDestroySpy,
           },
         },
         { provide: ThemeService, useValue: {} },
@@ -211,6 +245,12 @@ describe('DashboardComponent', () => {
       { name: 'Nyama', quantity: 2, revenue: 1000 },
     ]);
     expect(comp.recentOrders().length).toBe(3);
+    expect(comp.totalDeliveries()).toBe(1);
+    expect(comp.activeDeliveries()).toBe(1);
+    expect(comp.avgDelivery()).toBe(4);
     expect(comp.statusCount('cancelled')).toBe(1);
+
+    fixture.destroy();
+    expect(dataDestroySpy).toHaveBeenCalled();
   });
 });

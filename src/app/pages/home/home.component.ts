@@ -1,4 +1,5 @@
 import { CurrencyPipe } from '@angular/common';
+import type { OnDestroy } from '@angular/core';
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -11,32 +12,39 @@ import { AuthService, DataService, ThemeService } from '../../services';
   imports: [RouterLink, CurrencyPipe],
   template: `
     <div class="space-y-4">
-      <div class="ui-card p-5">
+      <div>
         <p
-          class="text-xs font-semibold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]"
+          class="ui-page-subtitle text-xs font-semibold uppercase tracking-[0.16em]"
         >
           Welcome back
         </p>
-        <h1
-          class="mt-2 text-2xl font-bold"
-          style="font-family:var(--font-display)"
-        >
+        <h1 class="ui-page-title mt-1 text-2xl font-bold">
           {{ displayName() }}
         </h1>
-        <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+        <p class="ui-page-subtitle mt-1 text-sm">
           {{ greeting() }}
         </p>
       </div>
 
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div class="ui-card p-4">
           <div
             class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
           >
-            Active orders
+            {{ isChef() ? 'Kitchen queue' : 'Active orders' }}
           </div>
           <div class="mt-2 text-2xl font-bold">{{ activeOrders() }}</div>
         </div>
+        @if (isOwner() || isWaiter()) {
+          <div class="ui-card p-4">
+            <div
+              class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
+            >
+              Active deliveries
+            </div>
+            <div class="mt-2 text-2xl font-bold">{{ activeDeliveries() }}</div>
+          </div>
+        }
         <div class="ui-card p-4">
           <div
             class="text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]"
@@ -71,10 +79,15 @@ import { AuthService, DataService, ThemeService } from '../../services';
 
       <div class="ui-card p-4">
         <div class="mb-3 text-sm font-semibold">Quick actions</div>
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
           @if (isOwner() || isWaiter()) {
             <a routerLink="/orders" class="ui-btn-secondary justify-start !py-3"
               >Take order</a
+            >
+            <a
+              routerLink="/deliveries"
+              class="ui-btn-secondary justify-start !py-3"
+              >Deliveries</a
             >
             <a
               routerLink="/payments"
@@ -99,16 +112,14 @@ import { AuthService, DataService, ThemeService } from '../../services';
               >Dashboard</a
             >
             <a
-              routerLink="/settings"
-              class="ui-btn-secondary justify-start !py-3"
-              >Settings</a
-            >
-          }
-          @if (isOwner()) {
-            <a
               routerLink="/feedback"
               class="ui-btn-secondary justify-start !py-3"
               >Feedback</a
+            >
+            <a
+              routerLink="/settings"
+              class="ui-btn-secondary justify-start !py-3"
+              >Settings</a
             >
           }
         </div>
@@ -157,7 +168,7 @@ import { AuthService, DataService, ThemeService } from '../../services';
     </div>
   `,
 })
-export class HomeComponent {
+export class HomeComponent implements OnDestroy {
   readonly auth = inject(AuthService);
   readonly data = inject(DataService);
   readonly theme = inject(ThemeService);
@@ -177,6 +188,9 @@ export class HomeComponent {
   readonly orders = toSignal(this.data.orders$, {
     initialValue: this.data.orders,
   });
+  readonly deliveries = toSignal(this.data.deliveries$, {
+    initialValue: this.data.deliveries,
+  });
   readonly availableMenu = toSignal(this.data.availableMenu$, {
     initialValue: this.data.availableMenu,
   });
@@ -187,12 +201,33 @@ export class HomeComponent {
     initialValue: this.data.pendingCount,
   });
 
-  readonly activeOrders = computed(
+  readonly activeOrders = computed(() => {
+    if (this.isChef()) {
+      return this.orders().filter((o) =>
+        ['pending', 'preparing', 'ready'].includes(o.status)
+      ).length;
+    }
+    if (this.isWaiter()) {
+      const me = this.displayName().toLowerCase();
+      return this.orders().filter((o) => {
+        if (!['pending', 'preparing', 'ready', 'served'].includes(o.status))
+          return false;
+        const owner = (o.waiterName || '').trim().toLowerCase();
+        return !owner || owner === 'online' || owner === me;
+      }).length;
+    }
+    return this.orders().filter((o) =>
+      ['pending', 'preparing', 'ready', 'served'].includes(o.status)
+    ).length;
+  });
+
+  readonly activeDeliveries = computed(
     () =>
-      this.orders().filter((o) =>
-        ['pending', 'preparing', 'ready', 'served'].includes(o.status)
+      this.deliveries().filter((d) =>
+        ['pending', 'assigned', 'picked_up', 'in_transit'].includes(d.status)
       ).length
   );
+
   readonly kitchenQueue = computed(() =>
     this.orders()
       .filter((o) => ['pending', 'preparing', 'ready'].includes(o.status))
@@ -205,11 +240,16 @@ export class HomeComponent {
       .reduce((s, p) => s + p.amount, 0)
   );
 
+  ngOnDestroy() {
+    this.auth.ngOnDestroy();
+    this.data.ngOnDestroy();
+  }
+
   greeting(): string {
     if (this.isOwner())
       return 'Here is what is happening across your business today.';
     if (this.isChef())
       return 'Focus on the kitchen queue and keep orders moving.';
-    return 'Take orders, serve customers, and keep service smooth.';
+    return 'Take orders, manage deliveries, and keep service smooth.';
   }
 }

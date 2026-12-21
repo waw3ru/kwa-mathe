@@ -10,7 +10,12 @@ import {
 } from '@angular/core';
 import type { ControlValueAccessor } from '@angular/forms';
 import { NG_VALUE_ACCESSOR } from '@angular/forms';
-import { LucideCheck, LucideChevronDown, LucideSearch } from '@lucide/angular';
+import {
+  LucideCheck,
+  LucideChevronDown,
+  LucidePlus,
+  LucideSearch,
+} from '@lucide/angular';
 
 export interface SelectOption {
   value: string;
@@ -21,7 +26,7 @@ export interface SelectOption {
 @Component({
   selector: 'mathe-search-select',
   standalone: true,
-  imports: [LucideCheck, LucideChevronDown, LucideSearch],
+  imports: [LucideCheck, LucideChevronDown, LucidePlus, LucideSearch],
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,
@@ -33,6 +38,7 @@ export interface SelectOption {
     <div class="relative">
       <button
         type="button"
+        [attr.id]="inputId() || null"
         class="ui-input flex items-center justify-between gap-2 text-left"
         [class.opacity-60]="disabled()"
         [attr.aria-expanded]="open()"
@@ -64,10 +70,25 @@ export interface SelectOption {
               [placeholder]="searchPlaceholder()"
               [value]="query()"
               (input)="query.set($any($event.target).value)"
+              (keydown.enter)="onEnter($event)"
               (keydown.escape)="close()"
             />
           </div>
           <div class="max-h-64 overflow-y-auto pt-1">
+            @if (canAddCustom()) {
+              <button
+                type="button"
+                class="hlm-dropdown-item rounded-lg font-medium text-[hsl(var(--primary))]"
+                role="option"
+                aria-selected="false"
+                (click)="chooseCustom()"
+              >
+                <svg lucidePlus class="h-4 w-4 shrink-0"></svg>
+                <span class="flex-1 truncate">
+                  {{ customLabel() }} "{{ query().trim() }}"
+                </span>
+              </button>
+            }
             @for (option of filtered(); track option.value) {
               <button
                 type="button"
@@ -91,11 +112,13 @@ export interface SelectOption {
                 }
               </button>
             } @empty {
-              <p
-                class="px-3 py-4 text-center text-xs text-[hsl(var(--muted-foreground))]"
-              >
-                No matches found
-              </p>
+              @if (!canAddCustom()) {
+                <p
+                  class="px-3 py-4 text-center text-xs text-[hsl(var(--muted-foreground))]"
+                >
+                  No matches found
+                </p>
+              }
             }
           </div>
         </div>
@@ -105,9 +128,12 @@ export interface SelectOption {
 })
 export class SearchSelectComponent implements ControlValueAccessor {
   readonly options = input<SelectOption[]>([]);
+  readonly inputId = input('');
   readonly placeholder = input('Select an option');
   readonly searchPlaceholder = input('Search…');
   readonly disabled = input(false);
+  readonly allowCustom = input(false);
+  readonly customLabel = input('Use');
 
   readonly value = signal('');
   readonly open = signal(false);
@@ -122,11 +148,21 @@ export class SearchSelectComponent implements ControlValueAccessor {
     });
   });
 
-  readonly selectedLabel = computed(
-    () =>
-      this.options().find((option) => option.value === this.value())?.label ??
-      ''
-  );
+  readonly canAddCustom = computed(() => {
+    if (!this.allowCustom()) return false;
+    const q = this.query().trim().toLowerCase();
+    if (!q) return false;
+    return !this.options().some(
+      (option) =>
+        option.value.toLowerCase() === q || option.label.toLowerCase() === q
+    );
+  });
+
+  readonly selectedLabel = computed(() => {
+    const current = this.value();
+    const match = this.options().find((option) => option.value === current);
+    return match?.label ?? current;
+  });
 
   private readonly elementRef = inject(ElementRef<HTMLElement>);
   private onChange: (value: string) => void = () => undefined;
@@ -171,6 +207,39 @@ export class SearchSelectComponent implements ControlValueAccessor {
     this.value.set(option.value);
     this.onChange(option.value);
     this.close();
+  }
+
+  chooseCustom() {
+    const custom = this.query().trim();
+    if (!custom) return;
+    this.value.set(custom);
+    this.onChange(custom);
+    this.close();
+  }
+
+  onEnter(event: Event) {
+    event.preventDefault();
+    const q = this.query().trim().toLowerCase();
+    const exact = this.options().find(
+      (option) =>
+        option.value.toLowerCase() === q || option.label.toLowerCase() === q
+    );
+    if (exact) {
+      this.choose(exact);
+      return;
+    }
+    const list = this.filtered();
+    if (list.length === 1 && !this.allowCustom()) {
+      this.choose(list[0]);
+      return;
+    }
+    if (this.canAddCustom()) {
+      this.chooseCustom();
+      return;
+    }
+    if (list.length > 0) {
+      this.choose(list[0]);
+    }
   }
 
   @HostListener('document:keydown.escape')

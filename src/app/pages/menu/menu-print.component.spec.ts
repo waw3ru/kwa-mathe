@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 
 import type { MenuItem } from '../../../common';
@@ -9,6 +10,7 @@ describe('MenuPrintComponent', () => {
   let availableMenu$: BehaviorSubject<MenuItem[]>;
   let settings$: BehaviorSubject<typeof DEFAULT_BRAND>;
   let refreshAllSpy: jasmine.Spy;
+  let dataDestroySpy: jasmine.Spy;
 
   beforeEach(() => {
     availableMenu$ = new BehaviorSubject<MenuItem[]>([
@@ -42,10 +44,12 @@ describe('MenuPrintComponent', () => {
     ]);
     settings$ = new BehaviorSubject({ ...DEFAULT_BRAND });
     refreshAllSpy = jasmine.createSpy('refreshAll').and.resolveTo();
+    dataDestroySpy = jasmine.createSpy('dataNgOnDestroy');
 
     TestBed.configureTestingModule({
       imports: [MenuPrintComponent],
       providers: [
+        provideRouter([]),
         {
           provide: DataService,
           useValue: {
@@ -54,6 +58,7 @@ describe('MenuPrintComponent', () => {
               return availableMenu$.value;
             },
             refreshAll: refreshAllSpy,
+            ngOnDestroy: dataDestroySpy,
           },
         },
         {
@@ -86,5 +91,10 @@ describe('MenuPrintComponent', () => {
 
     comp.print();
     expect(printSpy).toHaveBeenCalledTimes(1);
+
+    const h1 = fixture.nativeElement.querySelector('h1') as HTMLElement;
+    expect(h1.classList.contains('ui-page-title')).toBeTrue();
+    fixture.destroy();
+    expect(dataDestroySpy).toHaveBeenCalled();
   });
 });

@@ -5,6 +5,16 @@ import { Router } from '@angular/router';
 import type { AppRole } from '../services/auth.service';
 import { AuthService } from '../services/auth.service';
 
+export const rootRedirectGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+
+  await auth.init();
+  if (!auth.user) return router.createUrlTree(['/order']);
+  if (auth.mustSetPassword) return router.createUrlTree(['/set-password']);
+  return router.createUrlTree(['/home']);
+};
+
 export const authGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
   const router = inject(Router);
@@ -20,7 +30,7 @@ export const guestGuard: CanActivateFn = async () => {
 
   await auth.init();
   if (!auth.user) return true;
-  return router.createUrlTree(['/']);
+  return router.createUrlTree(['/home']);
 };
 
 export const roleGuard = (roles: AppRole[]): CanActivateFn => {
@@ -31,7 +41,7 @@ export const roleGuard = (roles: AppRole[]): CanActivateFn => {
     await auth.init();
     if (!auth.user) return router.createUrlTree(['/login']);
     if (roles.includes(auth.role)) return true;
-    return router.createUrlTree(['/']);
+    return router.createUrlTree(['/home']);
   };
 };
 

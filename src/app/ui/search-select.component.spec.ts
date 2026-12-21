@@ -57,4 +57,29 @@ describe('SearchSelectComponent', () => {
     comp.onEscape();
     expect(comp.open()).toBeFalse();
   });
+
+  it('supports allowCustom for adding/displaying custom values and Enter selection', () => {
+    const fixture = TestBed.createComponent(SearchSelectComponent);
+    fixture.componentRef.setInput('options', options);
+    fixture.componentRef.setInput('allowCustom', true);
+    const comp = fixture.componentInstance;
+
+    const onChange = jasmine.createSpy('onChange');
+    comp.registerOnChange(onChange);
+
+    comp.writeValue('Specials');
+    fixture.detectChanges();
+    expect(comp.selectedLabel()).toBe('Specials');
+
+    comp.toggle();
+    comp.query.set('Grill');
+    expect(comp.canAddCustom()).toBeTrue();
+
+    const preventDefault = jasmine.createSpy('preventDefault');
+    comp.onEnter({ preventDefault } as unknown as Event);
+    expect(preventDefault).toHaveBeenCalled();
+    expect(comp.value()).toBe('Grill');
+    expect(onChange).toHaveBeenCalledWith('Grill');
+    expect(comp.open()).toBeFalse();
+  });
 });

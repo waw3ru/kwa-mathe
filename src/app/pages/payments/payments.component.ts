@@ -1,11 +1,17 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
+import type { OnDestroy } from '@angular/core';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 
 import type { Order, Payment, PaymentMethod } from '../../../common';
-import { DataService, NotifyService, ThemeService } from '../../services';
+import {
+  AuthService,
+  DataService,
+  NotifyService,
+  ThemeService,
+} from '../../services';
 import { PaginationComponent } from '../../ui/pagination.component';
 import { SearchSelectComponent } from '../../ui/search-select.component';
 
@@ -23,17 +29,12 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
     <div class="space-y-4">
       <div>
         <p
-          class="text-xs font-semibold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]"
+          class="ui-page-subtitle text-xs font-semibold uppercase tracking-[0.16em]"
         >
           Billing
         </p>
-        <h1
-          class="mt-1 text-2xl font-bold"
-          style="font-family:var(--font-display)"
-        >
-          Payments
-        </h1>
-        <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+        <h1 class="ui-page-title mt-1 text-2xl font-bold">Payments</h1>
+        <p class="ui-page-subtitle mt-1 text-sm">
           Collect, split, reconcile, and issue receipts.
         </p>
       </div>
@@ -198,8 +199,10 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
       </div>
 
       <div class="space-y-3">
-        <h2 class="text-sm font-semibold">Payments & reconciliation</h2>
-        @if (payments().length === 0) {
+        <h2 class="ui-section-title text-sm font-semibold">
+          Payments &amp; reconciliation
+        </h2>
+        @if (visiblePayments().length === 0) {
           <div
             class="ui-card p-6 text-center text-sm text-[hsl(var(--muted-foreground))]"
           >
@@ -311,7 +314,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
           }
           <mathe-pagination
             [page]="page()"
-            [total]="payments().length"
+            [total]="visiblePayments().length"
             [pageSize]="pageSize"
             (pageChange)="page.set($event)"
           />
@@ -320,9 +323,10 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
     </div>
   `,
 })
-export class PaymentsComponent {
+export class PaymentsComponent implements OnDestroy {
   readonly data = inject(DataService);
   readonly theme = inject(ThemeService);
+  private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly notify = inject(NotifyService);
 
@@ -331,6 +335,9 @@ export class PaymentsComponent {
   });
   readonly payments = toSignal(this.data.payments$, {
     initialValue: this.data.payments,
+  });
+  readonly isOwner = toSignal(this.auth.isOwner$, {
+    initialValue: this.auth.isOwner,
   });
 
   readonly page = signal(1);
@@ -365,8 +372,28 @@ export class PaymentsComponent {
     if (orderId) this.selectedOrderId = orderId;
   }
 
+  ngOnDestroy() {
+    this.data.ngOnDestroy();
+    this.auth.ngOnDestroy();
+  }
+
+  readonly visibleOrders = computed(() => {
+    if (this.isOwner()) return this.orders();
+    const me = (this.auth.displayName || '').trim().toLowerCase();
+    return this.orders().filter((o) => {
+      const owner = (o.waiterName || '').trim().toLowerCase();
+      return !owner || owner === 'online' || owner === me;
+    });
+  });
+
+  readonly visiblePayments = computed(() => {
+    if (this.isOwner()) return this.payments();
+    const allowedIds = new Set(this.visibleOrders().map((o) => o.id));
+    return this.payments().filter((p) => allowedIds.has(p.orderId));
+  });
+
   readonly payableOrders = computed(() =>
-    this.orders().filter((o) => o.status !== 'cancelled')
+    this.visibleOrders().filter((o) => o.status !== 'cancelled')
   );
   readonly orderOptions = computed(() =>
     this.payableOrders().map((o) => ({
@@ -377,7 +404,7 @@ export class PaymentsComponent {
   );
   readonly pagedPayments = computed(() => {
     const start = (this.page() - 1) * this.pageSize;
-    return this.payments().slice(start, start + this.pageSize);
+    return this.visiblePayments().slice(start, start + this.pageSize);
   });
   selectedOrder(): Order | undefined {
     return this.orders().find((o) => o.id === this.selectedOrderId);

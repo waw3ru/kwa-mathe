@@ -13,6 +13,8 @@ import { SettingsComponent } from './settings.component';
 
 describe('SettingsComponent', () => {
   let apiFetchSpy: jasmine.Spy;
+  let authDestroySpy: jasmine.Spy;
+  let dataDestroySpy: jasmine.Spy;
   let notifySpy: jasmine.SpyObj<NotifyService>;
   let storageSpy: jasmine.SpyObj<StorageService>;
   let themeSpy: {
@@ -38,6 +40,8 @@ describe('SettingsComponent', () => {
     apiFetchSpy = jasmine
       .createSpy('apiFetch')
       .and.resolveTo({ users: [sampleUser] });
+    authDestroySpy = jasmine.createSpy('authNgOnDestroy');
+    dataDestroySpy = jasmine.createSpy('dataNgOnDestroy');
     notifySpy = jasmine.createSpyObj('NotifyService', [
       'success',
       'error',
@@ -56,7 +60,10 @@ describe('SettingsComponent', () => {
     TestBed.configureTestingModule({
       imports: [SettingsComponent],
       providers: [
-        { provide: AuthService, useValue: { apiFetch: apiFetchSpy } },
+        {
+          provide: AuthService,
+          useValue: { apiFetch: apiFetchSpy, ngOnDestroy: authDestroySpy },
+        },
         { provide: NotifyService, useValue: notifySpy },
         { provide: StorageService, useValue: storageSpy },
         { provide: ThemeService, useValue: themeSpy },
@@ -71,6 +78,7 @@ describe('SettingsComponent', () => {
             get pendingCount() {
               return pendingCount$.value;
             },
+            ngOnDestroy: dataDestroySpy,
           },
         },
       ],
@@ -147,5 +155,34 @@ describe('SettingsComponent', () => {
     await comp.resetBrand();
     expect(themeSpy.reset).toHaveBeenCalled();
     expect(comp.brand).toEqual(DEFAULT_BRAND);
+  });
+
+  it('uses dark-green page title class, filters users, surfaces load errors, and calls service ngOnDestroy', async () => {
+    const fixture = TestBed.createComponent(SettingsComponent);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 10));
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement
+        .querySelector('h1')
+        ?.classList.contains('ui-page-title')
+    ).toBeTrue();
+    expect(comp.usersLoading()).toBeFalse();
+    expect(comp.filteredUsers().length).toBe(1);
+
+    comp.userSearch.set('nomatch');
+    expect(comp.filteredUsers().length).toBe(0);
+    comp.userSearch.set('jane');
+    expect(comp.filteredUsers().length).toBe(1);
+
+    apiFetchSpy.and.rejectWith(new Error('Function unavailable'));
+    await comp.loadUsers();
+    expect(comp.usersError()).toBe('Function unavailable');
+
+    fixture.destroy();
+    expect(authDestroySpy).toHaveBeenCalled();
+    expect(dataDestroySpy).toHaveBeenCalled();
   });
 });

@@ -7,9 +7,11 @@ import { SetPasswordComponent } from './set-password.component';
 describe('SetPasswordComponent', () => {
   let router: Router;
   let updatePasswordSpy: jasmine.Spy;
+  let authDestroySpy: jasmine.Spy;
 
   beforeEach(() => {
     updatePasswordSpy = jasmine.createSpy('updatePassword').and.resolveTo();
+    authDestroySpy = jasmine.createSpy('authNgOnDestroy');
 
     TestBed.configureTestingModule({
       imports: [SetPasswordComponent],
@@ -17,7 +19,10 @@ describe('SetPasswordComponent', () => {
         provideRouter([]),
         {
           provide: AuthService,
-          useValue: { updatePassword: updatePasswordSpy },
+          useValue: {
+            updatePassword: updatePasswordSpy,
+            ngOnDestroy: authDestroySpy,
+          },
         },
       ],
     });
@@ -84,5 +89,18 @@ describe('SetPasswordComponent', () => {
     await comp.submit();
     expect(comp.error()).toBe('Update failed');
     expect(comp.loading()).toBeFalse();
+  });
+
+  it('uses dark-green page title class and calls auth.ngOnDestroy', () => {
+    const fixture = TestBed.createComponent(SetPasswordComponent);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement
+        .querySelector('h1')
+        ?.classList.contains('ui-page-title')
+    ).toBeTrue();
+
+    fixture.destroy();
+    expect(authDestroySpy).toHaveBeenCalled();
   });
 });

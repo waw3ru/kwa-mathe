@@ -24,7 +24,10 @@ describe('MenuComponent', () => {
     updateMenuItem: jasmine.Spy;
     toggleAvailability: jasmine.Spy;
     removeMenuItem: jasmine.Spy;
+    ngOnDestroy: jasmine.Spy;
   };
+  let authDestroySpy: jasmine.Spy;
+  let apiFetchSpy: jasmine.Spy;
   let notifySpy: jasmine.SpyObj<NotifyService>;
   let storageSpy: jasmine.SpyObj<StorageService>;
 
@@ -54,7 +57,27 @@ describe('MenuComponent', () => {
         .createSpy('toggleAvailability')
         .and.resolveTo(),
       removeMenuItem: jasmine.createSpy('removeMenuItem').and.resolveTo(),
+      ngOnDestroy: jasmine.createSpy('dataNgOnDestroy'),
     };
+    authDestroySpy = jasmine.createSpy('authNgOnDestroy');
+    apiFetchSpy = jasmine.createSpy('apiFetch').and.resolveTo({
+      users: [
+        {
+          name: 'Chef Bob',
+          email: 'chef@example.com',
+          role: 'chef',
+          status: 'hired',
+          on_leave: false,
+        },
+        {
+          name: 'Waiter Sam',
+          email: 'waiter@example.com',
+          role: 'waiter',
+          status: 'hired',
+          on_leave: false,
+        },
+      ],
+    });
     notifySpy = jasmine.createSpyObj('NotifyService', [
       'success',
       'error',
@@ -75,6 +98,8 @@ describe('MenuComponent', () => {
             get isOwner() {
               return isOwner$.value;
             },
+            apiFetch: apiFetchSpy,
+            ngOnDestroy: authDestroySpy,
           },
         },
         {
@@ -172,5 +197,25 @@ describe('MenuComponent', () => {
     spyOn(navigator.clipboard, 'writeText').and.resolveTo();
     await comp.copyUrl();
     expect(comp.copied()).toBeTrue();
+  });
+
+  it('uses dark-green page title class, exposes searchable category/chef options, and calls service ngOnDestroy', async () => {
+    const fixture = TestBed.createComponent(MenuComponent);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 10));
+    fixture.detectChanges();
+
+    const h1 = fixture.nativeElement.querySelector('h1') as HTMLElement;
+    expect(h1.classList.contains('ui-page-title')).toBeTrue();
+    expect(comp.categoryOptions().map((o) => o.value)).toContain('Mains');
+    expect(comp.chefOptions().map((o) => o.value)).toContain('Chef Bob');
+    expect(comp.chefOptions().map((o) => o.value)).not.toContain('Waiter Sam');
+    expect(fixture.nativeElement.querySelector('#menu-cat')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#menu-chef')).not.toBeNull();
+
+    fixture.destroy();
+    expect(authDestroySpy).toHaveBeenCalled();
+    expect(dataStub.ngOnDestroy).toHaveBeenCalled();
   });
 });

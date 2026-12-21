@@ -8,6 +8,7 @@ import { KitchenComponent } from './kitchen.component';
 describe('KitchenComponent', () => {
   let orders$: BehaviorSubject<Order[]>;
   let updateOrderStatusSpy: jasmine.Spy;
+  let dataDestroySpy: jasmine.Spy;
   let notifySpy: jasmine.SpyObj<NotifyService>;
 
   const pendingOrder: Order = {
@@ -48,6 +49,7 @@ describe('KitchenComponent', () => {
     updateOrderStatusSpy = jasmine
       .createSpy('updateOrderStatus')
       .and.resolveTo();
+    dataDestroySpy = jasmine.createSpy('dataNgOnDestroy');
     notifySpy = jasmine.createSpyObj('NotifyService', ['info']);
 
     TestBed.configureTestingModule({
@@ -61,6 +63,7 @@ describe('KitchenComponent', () => {
               return orders$.value;
             },
             updateOrderStatus: updateOrderStatusSpy,
+            ngOnDestroy: dataDestroySpy,
           },
         },
         { provide: NotifyService, useValue: notifySpy },
@@ -93,5 +96,15 @@ describe('KitchenComponent', () => {
 
     await comp.setEta(readyOrder, '0');
     expect(updateOrderStatusSpy).toHaveBeenCalledWith('o2', 'ready', null);
+  });
+
+  it('uses dark-green page title class and calls data.ngOnDestroy on destroy', () => {
+    const fixture = TestBed.createComponent(KitchenComponent);
+    fixture.detectChanges();
+    const h1 = fixture.nativeElement.querySelector('h1') as HTMLElement;
+    expect(h1.classList.contains('ui-page-title')).toBeTrue();
+
+    fixture.destroy();
+    expect(dataDestroySpy).toHaveBeenCalled();
   });
 });

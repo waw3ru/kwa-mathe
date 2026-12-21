@@ -1,3 +1,4 @@
+import type { OnDestroy } from '@angular/core';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -15,17 +16,14 @@ import { AuthService } from '../../services';
       >
         <div class="mb-8">
           <p
-            class="text-xs font-semibold uppercase tracking-[0.18em] text-[hsl(var(--muted-foreground))]"
+            class="ui-page-subtitle text-xs font-semibold uppercase tracking-[0.18em]"
           >
             Welcome
           </p>
-          <h1
-            class="mt-2 text-3xl font-bold text-[hsl(var(--foreground))]"
-            style="font-family:var(--font-display)"
-          >
+          <h1 class="ui-page-title mt-2 text-3xl font-bold">
             Set your password
           </h1>
-          <p class="mt-2 text-sm text-[hsl(var(--muted-foreground))]">
+          <p class="ui-page-subtitle mt-2 text-sm">
             For security, choose a strong password before continuing.
           </p>
         </div>
@@ -101,7 +99,7 @@ import { AuthService } from '../../services';
     </div>
   `,
 })
-export class SetPasswordComponent {
+export class SetPasswordComponent implements OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
@@ -109,6 +107,10 @@ export class SetPasswordComponent {
   confirm = '';
   readonly loading = signal(false);
   readonly error = signal('');
+
+  ngOnDestroy() {
+    this.auth.ngOnDestroy();
+  }
 
   hasMinLen = () => this.password.length > 8;
   hasTwoNumbers = () => (this.password.match(/\d/g) || []).length >= 2;

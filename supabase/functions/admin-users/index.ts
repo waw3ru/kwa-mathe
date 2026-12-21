@@ -69,6 +69,17 @@ function bearerToken(request: Request): string | null {
   return match ? match[1].trim() : null;
 }
 
+function extractUserId(url: URL, bodyId?: string): string | null {
+  const fromQuery = url.searchParams.get('id')?.trim();
+  if (fromQuery) return fromQuery;
+  const match = url.pathname.match(/\/users\/([^/]+)\/?$/);
+  if (match && match[1] && match[1] !== 'invite') {
+    return decodeURIComponent(match[1]);
+  }
+  const fromBody = bodyId?.trim();
+  return fromBody || null;
+}
+
 function serializeUser(user: {
   id: string;
   email?: string | null;
@@ -87,7 +98,10 @@ function serializeUser(user: {
       (userMeta['name'] as string) ||
       (userMeta['full_name'] as string) ||
       '',
-    role: (appMeta['role'] as string) ?? null,
+    role:
+      (appMeta['role'] as string) ??
+      (userMeta['role'] as string) ??
+      null,
     status: (userMeta['status'] as string) ?? 'hired',
     on_leave: Boolean(userMeta['on_leave'] ?? false),
     created_at: user.created_at ?? null,
@@ -133,13 +147,13 @@ Deno.serve(async (request: Request): Promise<Response> => {
   });
 
   const url = new URL(request.url);
-  const idFromQuery = url.searchParams.get('id');
   const method = request.method;
 
   try {
     if (method === 'GET') {
-      if (idFromQuery) {
-        const { data, error } = await admin.auth.admin.getUserById(idFromQuery);
+      const idFromRequest = extractUserId(url);
+      if (idFromRequest) {
+        const { data, error } = await admin.auth.admin.getUserById(idFromRequest);
         if (error || !data?.user) {
           return json(request, { message: 'User not found.' }, 404);
         }
@@ -162,11 +176,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
       }
 
       const staff = users
-        .filter(
-          (entry) =>
-            entry.app_metadata?.['role'] === 'waiter' ||
-            entry.app_metadata?.['role'] === 'chef'
-        )
+        .filter((entry) => entry.id !== user.id)
         .map(serializeUser)
         .sort((a, b) =>
           (a.name || a.email).localeCompare(b.name || b.email)
@@ -191,11 +201,11 @@ Deno.serve(async (request: Request): Promise<Response> => {
         data: {
           name,
           full_name: name,
+          role: inviteRole,
           status: 'hired',
           on_leave: false,
           must_set_password: true,
         },
-        app_metadata: { role: inviteRole },
         ...(APP_URL ? { redirectTo: `${APP_URL.replace(/\/$/, '')}/set-password` } : {}),
       });
 
@@ -203,7 +213,20 @@ Deno.serve(async (request: Request): Promise<Response> => {
         return json(request, { message: error.message }, 400);
       }
 
-      const invited = data?.user;
+      let invited = data?.user ?? null;
+      if (invited) {
+        const { data: updated, error: roleError } =
+          await admin.auth.admin.updateUserById(invited.id, {
+            app_metadata: {
+              ...(invited.app_metadata ?? {}),
+              role: inviteRole,
+            },
+          });
+        if (!roleError && updated?.user) {
+          invited = updated.user;
+        }
+      }
+
       return json(
         request,
         { user: invited ? serializeUser(invited) : null },
@@ -213,7 +236,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
     if (method === 'PATCH') {
       const body = (await request.json().catch(() => ({}))) as UpdateBody;
-      const userId = idFromQuery ?? body.id ?? '';
+      const userId = extractUserId(url, body.id) ?? '';
       if (!userId) return json(request, { message: 'User id required.' }, 400);
 
       const { data: existing, error: getError } =
@@ -264,7 +287,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
     }
 
     if (method === 'DELETE') {
-      const userId = idFromQuery ?? '';
+      const userId = extractUserId(url) ?? '';
       if (!userId) return json(request, { message: 'User id required.' }, 400);
 
       const { data: existing, error: getError } =

@@ -1,4 +1,5 @@
 import { CurrencyPipe } from '@angular/common';
+import type { OnDestroy } from '@angular/core';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -13,6 +14,7 @@ import {
   ThemeService,
 } from '../../services';
 import { PaginationComponent } from '../../ui/pagination.component';
+import type { SelectOption } from '../../ui/search-select.component';
 import { SearchSelectComponent } from '../../ui/search-select.component';
 
 @Component({
@@ -27,29 +29,32 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
   ],
   template: `
     <div class="space-y-4">
-      <div class="flex items-start justify-between gap-3">
+      <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p
-            class="text-xs font-semibold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]"
+            class="ui-page-subtitle text-xs font-semibold uppercase tracking-[0.16em]"
           >
             Menu
           </p>
-          <h1
-            class="mt-1 text-2xl font-bold"
-            style="font-family:var(--font-display)"
-          >
-            Menu & QR
-          </h1>
-          <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+          <h1 class="ui-page-title mt-1 text-2xl font-bold">Menu &amp; QR</h1>
+          <p class="ui-page-subtitle mt-1 text-sm">
             Only available items appear on the customer menu.
           </p>
         </div>
-        <a
-          class="ui-btn-secondary !px-3 !py-2 text-xs"
-          routerLink="/menu/print"
-          target="_blank"
-          >Open menu</a
-        >
+        <div class="flex flex-wrap gap-2">
+          <a
+            class="ui-btn-secondary !px-3 !py-2 text-xs"
+            routerLink="/order"
+            target="_blank"
+            >Public ordering page</a
+          >
+          <a
+            class="ui-btn-secondary !px-3 !py-2 text-xs"
+            routerLink="/menu/print"
+            target="_blank"
+            >Open menu</a
+          >
+        </div>
       </div>
 
       <div class="ui-card p-4 space-y-4">
@@ -177,11 +182,15 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="ui-label" for="menu-cat">Category</label>
-              <input
-                id="menu-cat"
-                class="ui-input"
-                [(ngModel)]="form.category"
-                placeholder="Mains / Drinks"
+              <mathe-search-select
+                inputId="menu-cat"
+                [options]="categoryOptions()"
+                [ngModel]="form.category"
+                (ngModelChange)="form.category = $event"
+                [allowCustom]="true"
+                customLabel="Add category"
+                placeholder="Select or add category"
+                searchPlaceholder="Search or type a category…"
               />
             </div>
             <div>
@@ -198,16 +207,21 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="ui-label" for="menu-chef">Chef / station</label>
-              <input
-                id="menu-chef"
-                class="ui-input"
-                [(ngModel)]="form.chefName"
-                placeholder="Chef name"
+              <mathe-search-select
+                inputId="menu-chef"
+                [options]="chefOptions()"
+                [ngModel]="form.chefName"
+                (ngModelChange)="form.chefName = $event"
+                [allowCustom]="true"
+                customLabel="Use chef / station"
+                placeholder="Select or add chef / station"
+                searchPlaceholder="Search chefs or stations…"
               />
             </div>
             <div>
               <label class="ui-label" for="menu-avail">Availability</label>
               <mathe-search-select
+                inputId="menu-avail"
                 [options]="availabilityOptions"
                 [ngModel]="form.available ? 'true' : 'false'"
                 (ngModelChange)="form.available = $event === 'true'"
@@ -241,7 +255,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
 
       <div class="space-y-3">
         <div class="flex items-center justify-between">
-          <h2 class="text-sm font-semibold">All items</h2>
+          <h2 class="ui-section-title text-sm font-semibold">All items</h2>
           <span class="ui-badge">{{ menu().length }}</span>
         </div>
         @if (menu().length === 0) {
@@ -376,7 +390,7 @@ import { SearchSelectComponent } from '../../ui/search-select.component';
     </div>
   `,
 })
-export class MenuComponent {
+export class MenuComponent implements OnDestroy {
   readonly data = inject(DataService);
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
@@ -402,6 +416,63 @@ export class MenuComponent {
     { value: 'true', label: 'Available' },
     { value: 'false', label: 'Hidden' },
   ];
+  private readonly defaultCategories = [
+    'Breakfast',
+    'Desserts',
+    'Drinks',
+    'Grill',
+    'Mains',
+    'Sides',
+    'Snacks',
+    'Starters',
+  ];
+  private readonly defaultStations = [
+    'Main Kitchen',
+    'Grill',
+    'Bar',
+    'Unassigned',
+  ];
+  private readonly fetchedChefs = signal<SelectOption[]>([]);
+  private readonly editingValueTick = signal(0);
+
+  readonly categoryOptions = computed<SelectOption[]>(() => {
+    this.editingValueTick();
+    const values = new Set<string>(this.defaultCategories);
+    for (const item of this.menu()) {
+      if (item.category?.trim()) values.add(item.category.trim());
+    }
+    if (this.form.category?.trim()) values.add(this.form.category.trim());
+    return Array.from(values)
+      .sort((a, b) => a.localeCompare(b))
+      .map((value) => ({ value, label: value }));
+  });
+
+  readonly chefOptions = computed<SelectOption[]>(() => {
+    this.editingValueTick();
+    const map = new Map<string, SelectOption>();
+    for (const chef of this.fetchedChefs()) {
+      map.set(chef.value, chef);
+    }
+    for (const item of this.menu()) {
+      const name = item.chefName?.trim();
+      if (name && !map.has(name)) {
+        map.set(name, { value: name, label: name });
+      }
+    }
+    for (const station of this.defaultStations) {
+      if (!map.has(station)) {
+        map.set(station, { value: station, label: station });
+      }
+    }
+    const current = this.form.chefName?.trim();
+    if (current && !map.has(current)) {
+      map.set(current, { value: current, label: current });
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.label.localeCompare(b.label)
+    );
+  });
+
   readonly pagedMenu = computed(() => {
     const start = (this.page() - 1) * this.pageSize;
     return this.menu().slice(start, start + this.pageSize);
@@ -412,6 +483,48 @@ export class MenuComponent {
 
   constructor() {
     void this.generateQr();
+    if (this.auth.isOwner && typeof this.auth.apiFetch === 'function') {
+      void this.loadChefs();
+    }
+  }
+
+  private async loadChefs() {
+    try {
+      const res = await this.auth.apiFetch<{
+        users?: {
+          name?: string;
+          email?: string;
+          role?: string | null;
+          status?: string;
+          on_leave?: boolean;
+        }[];
+      }>('/users');
+      const users = Array.isArray(res?.users) ? res.users : [];
+      const chefs = users
+        .filter(
+          (user) =>
+            user.role === 'chef' &&
+            (user.status ?? 'hired') === 'hired' &&
+            !user.on_leave
+        )
+        .map((user) => {
+          const label = (user.name || user.email || '').trim();
+          return {
+            value: label,
+            label,
+            ...(user.name && user.email ? { hint: user.email } : {}),
+          };
+        })
+        .filter((opt) => Boolean(opt.value));
+      this.fetchedChefs.set(chefs);
+    } catch {
+      // Keep menu usable with default stations and existing chef names
+    }
+  }
+
+  ngOnDestroy() {
+    this.auth.ngOnDestroy();
+    this.data.ngOnDestroy();
   }
 
   async generateQr() {
@@ -484,10 +597,12 @@ export class MenuComponent {
       chefName: item.chefName,
       imageUrl: item.imageUrl || '',
     };
+    this.editingValueTick.update((n) => n + 1);
   }
   cancelEdit() {
     this.editingId.set(null);
     this.form = this.emptyForm();
+    this.editingValueTick.update((n) => n + 1);
   }
   async uploadImage(event: Event) {
     const input = event.target as HTMLInputElement;

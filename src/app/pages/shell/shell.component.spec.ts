@@ -22,6 +22,9 @@ describe('ShellComponent', () => {
   let notices$: BehaviorSubject<Notice[]>;
   let callOrder: string[];
   let signOutSpy: jasmine.Spy;
+  let clearPrivateDataSpy: jasmine.Spy;
+  let authDestroySpy: jasmine.Spy;
+  let dataDestroySpy: jasmine.Spy;
   let router: Router;
 
   beforeEach(() => {
@@ -34,6 +37,9 @@ describe('ShellComponent', () => {
     pendingCount$ = new BehaviorSubject(0);
     notices$ = new BehaviorSubject<Notice[]>([]);
     signOutSpy = jasmine.createSpy('signOut').and.resolveTo();
+    clearPrivateDataSpy = jasmine.createSpy('clearPrivateData');
+    authDestroySpy = jasmine.createSpy('authNgOnDestroy');
+    dataDestroySpy = jasmine.createSpy('dataNgOnDestroy');
 
     TestBed.configureTestingModule({
       imports: [ShellComponent],
@@ -54,6 +60,7 @@ describe('ShellComponent', () => {
               callOrder.push('auth.init');
             }),
             signOut: signOutSpy,
+            ngOnDestroy: authDestroySpy,
           },
         },
         {
@@ -72,6 +79,8 @@ describe('ShellComponent', () => {
               .and.callFake(async () => {
                 callOrder.push('data.refreshAll');
               }),
+            clearPrivateData: clearPrivateDataSpy,
+            ngOnDestroy: dataDestroySpy,
           },
         },
         {
@@ -117,13 +126,15 @@ describe('ShellComponent', () => {
     const comp = fixture.componentInstance;
     fixture.detectChanges();
 
-    expect(comp.navItems().length).toBe(8);
+    expect(comp.navItems().length).toBe(9);
+    expect(comp.navItems().map((i) => i.path)).toContain('/deliveries');
 
     role$.next('waiter');
     fixture.detectChanges();
     expect(comp.navItems().map((i) => i.path)).toEqual([
       '/home',
       '/orders',
+      '/deliveries',
       '/menu',
       '/payments',
     ]);
@@ -137,7 +148,7 @@ describe('ShellComponent', () => {
     ]);
   });
 
-  it('computes initials, toggles sidebar and notices, and logs out to /login', async () => {
+  it('computes initials, toggles sidebar and notices, clears private data on logout, and calls service ngOnDestroy', async () => {
     const navSpy = spyOn(router, 'navigateByUrl').and.resolveTo(true);
     const fixture = TestBed.createComponent(ShellComponent);
     const comp = fixture.componentInstance;
@@ -156,7 +167,12 @@ describe('ShellComponent', () => {
     expect(comp.showNotices()).toBeTrue();
 
     await comp.logout();
+    expect(clearPrivateDataSpy).toHaveBeenCalled();
     expect(signOutSpy).toHaveBeenCalled();
     expect(navSpy).toHaveBeenCalledWith('/login');
+
+    fixture.destroy();
+    expect(authDestroySpy).toHaveBeenCalled();
+    expect(dataDestroySpy).toHaveBeenCalled();
   });
 });
